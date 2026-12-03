@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MP4 to MP3 Converter</title>
+
+  <!-- Inline SVG favicon so no extra image file is needed -->
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230284c7'/%3E%3Cstop offset='100%25' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cpath d='M26 42V21l20-4v21' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='21' cy='43' r='5.5' fill='%23ffffff'/%3E%3Ccircle cx='41' cy='39' r='5.5' fill='%23ffffff'/%3E%3C/svg%3E"
+  />
+
+  <!-- Load the lamejs library to encode audio into MP3 format right in the browser -->
+  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+  <script>
+    // Fallback CDN in case jsDelivr is unavailable
+    if (typeof lamejs === "undefined") {
+      document.write('<script src="https://unpkg.com/lamejs@1.2.1/lame.min.js"><\/script>');
+    }
+  </script>
+
+  <style>
+    /* Basic reset so spacing looks consistent across all browsers */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Center the converter card on a soft dark background */
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    /* Main card container */
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 32px;
+      width: 100%;
+      max-width: 480px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      text-align: center;
+    }
+
+    .subtitle {
+      font-size: 0.9rem;
+      color: #94a3b8;
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    /* Drag-and-drop file upload box */
+    .drop-zone {
+      border: 2px dashed #475569;
+      border-radius: 12px;
+      padding: 32px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background-color 0.2s;
+      background: rgba(15, 23, 42, 0.4);
+    }
+
+    .drop-zone:hover,
+    .drop-zone.drag-over {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .drop-icon {
+      font-size: 2.2rem;
+      margin-bottom: 10px;
+      display: block;
+    }
+
+    .drop-text {
+      font-size: 0.95rem;
+      color: #e2e8f0;
+      margin-bottom: 4px;
+    }
+
+    .drop-hint {
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+
+    /* Hide the default file input; clicking the drop zone triggers it */
+    #fileInput {
+      display: none;
+    }
+
+    /* Box showing the selected file's name and size */
+    .file-info {
+      display: none;
+      margin-top: 16px;
+      padding: 12px 14px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .file-name {
+      color: #f1f5f9;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-size {
+      color: #94a3b8;
+      flex-shrink: 0;
+    }
+
+    /* Audio quality (bitrate) picker */
+    .controls {
+      margin-top: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    label {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+
+    select,
+    input[type="text"] {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
+
+    select {
+      cursor: pointer;
+    }
+
+    /* Output file name input row */
+    .rename-group {
+      display: none;
+      margin-top: 16px;
+    }
+
+    .rename-group label {
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .rename-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rename-input-wrap input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      outline: none;
+    }
+
+    .rename-input-wrap input[type="text"]:focus {
+      border-color: #38bdf8;
+    }
+
+    .ext-badge {
+      color: #94a3b8;
+      font-size: 0.9rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    /* Primary action buttons */
+    .btn {
+      width: 100%;
+      margin-top: 20px;
+      padding: 13px 16px;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s, opacity 0.2s;
+    }
+
+    .btn-primary {
+      background: #0284c7;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #0369a1;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-success {
+      background: #16a34a;
+      color: #ffffff;
+      text-decoration: none;
+      display: block;
+      text-align: center;
+    }
+
+    .btn-success:hover {
+      background: #15803d;
+    }
+
+    /* Progress bar section */
+    .progress-wrap {
+      display: none;
+      margin-top: 20px;
+    }
+
+    .progress-status {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      transition: width 0.15s ease;
+    }
+
+    .time-left {
+      margin-top: 6px;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      text-align: right;
+    }
+
+    /* Result area with audio preview and download button */
+    .result-wrap {
+      display: none;
+      margin-top: 20px;
+      padding-top: 20px;
+      border-top: 1px solid #334155;
+    }
+
+    audio {
+      width: 100%;
+      margin-bottom: 6px;
+      border-radius: 8px;
+    }
+
+    /* Error message box */
+    .error-box {
+      display: none;
+      margin-top: 16px;
+      padding: 12px 14px;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid #ef4444;
+      color: #fecaca;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      line-height: 1.4;
+    }
+
+    .footer-note {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 0.78rem;
+      color: #64748b;
+      line-height: 1.6;
+    }
+
+    /* Button styled as a subtle link for Terms & Conditions */
+    .terms-link {
+      background: none;
+      border: none;
+      color: #38bdf8;
+      font-size: inherit;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 0;
+    }
+
+    .terms-link:hover {
+      color: #7dd3fc;
+    }
+
+    /* Terms & Conditions modal backdrop */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.75);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 1000;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    /* Terms & Conditions modal box */
+    .modal-box {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 24px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 82vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .modal-header h2 {
+      font-size: 1.15rem;
+      color: #f8fafc;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 1.5rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .modal-close:hover {
+      color: #f8fafc;
+    }
+
+    .terms-body {
+      font-size: 0.86rem;
+      color: #cbd5e1;
+      line-height: 1.6;
+    }
+
+    .terms-body h3 {
+      font-size: 0.92rem;
+      color: #f1f5f9;
+      margin-top: 14px;
+      margin-bottom: 4px;
+    }
+
+    .terms-body p {
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>MP4 to MP3 Converter</h1>
+    <p class="subtitle">Convert videos to MP3 right on your device</p>
+
+    <!-- Click or drag an MP4 file here -->
+    <div class="drop-zone" id="dropZone">
+      <span class="drop-icon">🎵</span>
+      <p class="drop-text">Click to choose an MP4 file, or drag it here</p>
+      <p class="drop-hint">Supports .mp4 video files</p>
+      <input type="file" id="fileInput" accept="video/mp4,.mp4" />
+    </div>
+
+    <!-- Displays the chosen file's name and size -->
+    <div class="file-info" id="fileInfo">
+      <span class="file-name" id="fileName"></span>
+      <span class="file-size" id="fileSize"></span>
+    </div>
+
+    <!-- Option to rename the output MP3 file -->
+    <div class="rename-group" id="renameGroup">
+      <label for="outputNameInput">Save As (File Name):</label>
+      <div class="rename-input-wrap">
+        <input type="text" id="outputNameInput" placeholder="Enter file name" />
+        <span class="ext-badge">.mp3</span>
+      </div>
+    </div>
+
+    <!-- MP3 quality selector -->
+    <div class="controls">
+      <label for="bitrateSelect">Audio Quality:</label>
+      <select id="bitrateSelect">
+        <option value="128">128 kbps (Standard)</option>
+        <option value="192" selected>192 kbps (High)</option>
+        <option value="256">256 kbps (Very High)</option>
+        <option value="320">320 kbps (Best)</option>
+      </select>
+    </div>
+
+    <!-- Start conversion button -->
+    <button class="btn btn-primary" id="convertBtn" disabled>Convert to MP3</button>
+
+    <!-- Progress indicator with estimated time left -->
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-status">
+        <span id="statusText">Reading file...</span>
+        <span id="percentText">0%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="time-left" id="timeLeftText">Estimating time left...</div>
+    </div>
+
+    <!-- Error message area -->
+    <div class="error-box" id="errorBox"></div>
+
+    <!-- Output audio preview and save button -->
+    <div class="result-wrap" id="resultWrap">
+      <audio id="audioPreview" controls></audio>
+      <a class="btn btn-success" id="downloadBtn" download="audio.mp3">Save MP3 to Device</a>
+    </div>
+
+    <p class="footer-note">
+      Private &amp; local — your files never leave your computer.<br />
+      By using this tool, you agree to the
+      <button type="button" class="terms-link" id="openTermsBtn">Terms &amp; Conditions</button>.
+    </p>
+  </div>
+
+  <!-- Terms & Conditions popup modal -->
+  <div class="modal-overlay" id="termsModal" role="dialog" aria-modal="true" aria-labelledby="termsTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="termsTitle">Terms &amp; Conditions</h2>
+        <button type="button" class="modal-close" id="closeTermsBtn" aria-label="Close">&times;</button>
+      </div>
+      <div class="terms-body">
+        <p>By using this MP4 to MP3 Converter tool, you agree to the following simple terms:</p>
+
+        <h3>1. Lawful Use &amp; Copyright</h3>
+        <p>You may only convert files that you own or have permission to use. You are responsible for following copyright and local laws.</p>
+
+        <h3>2. Privacy &amp; Local Processing</h3>
+        <p>All conversions happen directly in your web browser. Your files are never uploaded, stored, or shared with any external server.</p>
+
+        <h3>3. Provided "As Is"</h3>
+        <p>This tool is provided as is, without any warranty or guarantee that it will work with every file format, browser, or device.</p>
+
+        <h3>4. Limitation of Liability</h3>
+        <p>The tool creator is not responsible for any data loss, corrupted files, or damages resulting from using this tool. Always keep a copy of your original files.</p>
+
+        <h3>5. Third-Party Components</h3>
+        <p>This tool uses the open-source <strong>lamejs</strong> library (loaded via CDN) to encode MP3 audio in your browser.</p>
+
+        <h3>6. Updates to Terms</h3>
+        <p>These terms may be updated from time to time. Continued use of the tool means you accept the latest version.</p>
+      </div>
+      <button type="button" class="btn btn-primary" id="acceptTermsBtn">Got It</button>
+    </div>
+  </div>
+
+  <script>
+    // Grab all needed UI elements from the page
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const fileInfo = document.getElementById("fileInfo");
+    const fileNameEl = document.getElementById("fileName");
+    const fileSizeEl = document.getElementById("fileSize");
+    const renameGroup = document.getElementById("renameGroup");
+    const outputNameInput = document.getElementById("outputNameInput");
+    const bitrateSelect = document.getElementById("bitrateSelect");
+    const convertBtn = document.getElementById("convertBtn");
+    const progressWrap = document.getElementById("progressWrap");
+    const statusText = document.getElementById("statusText");
+    const percentText = document.getElementById("percentText");
+    const progressBar = document.getElementById("progressBar");
+    const timeLeftText = document.getElementById("timeLeftText");
+    const errorBox = document.getElementById("errorBox");
+    const resultWrap = document.getElementById("resultWrap");
+    const audioPreview = document.getElementById("audioPreview");
+    const downloadBtn = document.getElementById("downloadBtn");
+
+    let selectedFile = null;   // Stores the MP4 file the user picked
+    let currentMp3Url = null;  // Stores the temporary URL for the finished MP3
+
+    // Helper: format bytes into KB or MB for easy reading
+    function formatBytes(bytes) {
+      if (bytes < 1024 * 1024) {
+        return (bytes / 1024).toFixed(1) + " KB";
+      }
+      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    // Helper: show an error message to the user
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.style.display = "block";
+    }
+
+    // Helper: hide any previous error message
+    function clearError() {
+      errorBox.style.display = "none";
+      errorBox.textContent = "";
+    }
+
+    // Helper: format seconds into a clean "time left" string (e.g. "1m 15s left")
+    function formatTimeLeft(seconds) {
+      if (!isFinite(seconds) || seconds < 0) {
+        return "Estimating time left...";
+      }
+      if (seconds < 1) {
+        return "Less than 1s left";
+      }
+      const rounded = Math.ceil(seconds);
+      const mins = Math.floor(rounded / 60);
+      const secs = rounded % 60;
+      if (mins > 0) {
+        return `About ${mins}m ${secs}s left`;
+      }
+      return `About ${secs}s left`;
+    }
+
+    // Helper: build a safe .mp3 file name from the user's input
+    function getSafeOutputFileName() {
+      // Remove any trailing .mp3 if the user typed it, and strip invalid filename characters
+      const cleaned = outputNameInput.value
+        .trim()
+        .replace(/\.mp3$/i, "")
+        .replace(/[<>:"/\\|?*]/g, "");
+      return (cleaned || "audio") + ".mp3";
+    }
+
+    // Helper: update the progress bar, status label, and time left text
+    function updateProgress(percent, label, timeLabel) {
+      const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+      progressBar.style.width = clamped + "%";
+      percentText.textContent = clamped + "%";
+      if (label) {
+        statusText.textContent = label;
+      }
+      if (timeLabel !== undefined) {
+        timeLeftText.textContent = timeLabel;
+      }
+    }
+
+    // Keep the download file name updated live if the user renames it after converting
+    outputNameInput.addEventListener("input", () => {
+      downloadBtn.download = getSafeOutputFileName();
+    });
+
+    // Handle a file chosen via click or drag-and-drop
+    function handleFileSelection(file) {
+      clearError();
+      resultWrap.style.display = "none";
+      progressWrap.style.display = "none";
+
+      if (!file) return;
+
+      // Check that the file is an MP4
+      const isMp4 = file.type === "video/mp4" || file.name.toLowerCase().endsWith(".mp4");
+      if (!isMp4) {
+        showError("Please choose a valid .mp4 file.");
+        selectedFile = null;
+        fileInfo.style.display = "none";
+        renameGroup.style.display = "none";
+        convertBtn.disabled = true;
+        return;
+      }
+
+      selectedFile = file;
+      fileNameEl.textContent = file.name;
+      fileSizeEl.textContent = formatBytes(file.size);
+      fileInfo.style.display = "flex";
+
+      // Pre-fill the rename box with the original name (without .mp4)
+      outputNameInput.value = file.name.replace(/\.mp4$/i, "");
+      renameGroup.style.display = "block";
+
+      convertBtn.disabled = false;
+    }
+
+    // Clicking the drop zone opens the hidden file picker
+    dropZone.addEventListener("click", () => fileInput.click());
+
+    // When a file is chosen using the file picker
+    fileInput.addEventListener("change", (event) => {
+      handleFileSelection(event.target.files[0]);
+    });
+
+    // Visual highlight when dragging a file over the drop zone
+    dropZone.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      dropZone.classList.add("drag-over");
+    });
+
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("drag-over");
+    });
+
+    // Handle dropping a file onto the drop zone
+    dropZone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      dropZone.classList.remove("drag-over");
+      handleFileSelection(event.dataTransfer.files[0]);
+    });
+
+    // Convert audio samples from Float32 (-1 to 1) to Int16 (-32768 to 32767)
+    // lamejs requires 16-bit integer samples to create an MP3
+    function floatTo16BitPCM(float32Array) {
+      const int16 = new Int16Array(float32Array.length);
+      for (let i = 0; i < float32Array.length; i++) {
+        const sample = Math.max(-1, Math.min(1, float32Array[i]));
+        int16[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+      }
+      return int16;
+    }
+
+    // Encode decoded audio into MP3 in small batches so the page stays responsive
+    function encodeAudioBufferToMp3(audioBuffer, kbps, onProgress) {
+      return new Promise((resolve, reject) => {
+        try {
+          // Use 1 channel for mono, or 2 channels for stereo (and surround downmixed to first 2)
+          const numChannels = audioBuffer.numberOfChannels === 1 ? 1 : 2;
+          const sampleRate = audioBuffer.sampleRate;
+          const encoder = new lamejs.Mp3Encoder(numChannels, sampleRate, kbps);
+
+          const left = floatTo16BitPCM(audioBuffer.getChannelData(0));
+          const right = numChannels === 2 ? floatTo16BitPCM(audioBuffer.getChannelData(1)) : null;
+
+          const mp3Chunks = [];
+          const sampleBlockSize = 1152; // Standard MP3 frame size
+          const totalSamples = left.length;
+          let offset = 0;
+          const startTime = performance.now(); // Used to estimate remaining time
+
+          // Process 80 blocks per tick, then yield to the browser to update the progress bar
+          function processBatch() {
+            const blocksPerBatch = 80;
+            for (let b = 0; b < blocksPerBatch && offset < totalSamples; b++) {
+              const leftChunk = left.subarray(offset, offset + sampleBlockSize);
+              let mp3buf;
+
+              if (numChannels === 1) {
+                mp3buf = encoder.encodeBuffer(leftChunk);
+              } else {
+                const rightChunk = right.subarray(offset, offset + sampleBlockSize);
+                mp3buf = encoder.encodeBuffer(leftChunk, rightChunk);
+              }
+
+              if (mp3buf.length > 0) {
+                mp3Chunks.push(new Uint8Array(mp3buf));
+              }
+              offset += sampleBlockSize;
+            }
+
+            // Calculate progress and estimated remaining time
+            const encodeRatio = Math.min(1, offset / totalSamples);
+            const elapsedSec = (performance.now() - startTime) / 1000;
+            let remainingSec = NaN;
+            if (encodeRatio > 0.02) {
+              remainingSec = (elapsedSec / encodeRatio) * (1 - encodeRatio);
+            }
+
+            // Report encoding progress (mapped from 30% to 98% of overall progress)
+            onProgress(30 + encodeRatio * 68, remainingSec);
+
+            if (offset < totalSamples) {
+              setTimeout(processBatch, 0);
+            } else {
+              // Flush any remaining audio data from the encoder
+              const endBuf = encoder.flush();
+              if (endBuf.length > 0) {
+                mp3Chunks.push(new Uint8Array(endBuf));
+              }
+              const mp3Blob = new Blob(mp3Chunks, { type: "audio/mpeg" });
+              resolve(mp3Blob);
+            }
+          }
+
+          processBatch();
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    // Main conversion flow when the user clicks "Convert to MP3"
+    convertBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+
+      // Make sure the MP3 encoder library loaded properly
+      if (typeof lamejs === "undefined") {
+        showError("The MP3 encoder could not load. Please check your internet connection and refresh the page.");
+        return;
+      }
+
+      clearError();
+      resultWrap.style.display = "none";
+      progressWrap.style.display = "block";
+      convertBtn.disabled = true;
+
+      let audioCtx = null;
+
+      try {
+        // Step 1: Read the MP4 file into memory
+        updateProgress(10, "Reading MP4 file...", "Estimating time left...");
+        const arrayBuffer = await selectedFile.arrayBuffer();
+
+        // Step 2: Decode the audio track from the MP4 using the browser's AudioContext
+        updateProgress(20, "Extracting audio track...", "Estimating time left...");
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+        // Step 3: Encode the extracted audio into MP3 format
+        updateProgress(30, "Converting to MP3...", "Estimating time left...");
+        const kbps = parseInt(bitrateSelect.value, 10);
+        const mp3Blob = await encodeAudioBufferToMp3(audioBuffer, kbps, (pct, remainingSec) => {
+          updateProgress(pct, "Converting to MP3...", formatTimeLeft(remainingSec));
+        });
+
+        // Release any previous download URL to keep memory clean
+        if (currentMp3Url) {
+          URL.revokeObjectURL(currentMp3Url);
+        }
+
+        // Step 4: Create a downloadable link and preview player
+        currentMp3Url = URL.createObjectURL(mp3Blob);
+
+        audioPreview.src = currentMp3Url;
+        downloadBtn.href = currentMp3Url;
+        downloadBtn.download = getSafeOutputFileName();
+
+        updateProgress(100, "Done! Your MP3 is ready.", "Completed");
+        resultWrap.style.display = "block";
+      } catch (err) {
+        console.error(err);
+        showError("Could not convert this file. Make sure the MP4 has an audio track and is not corrupted.");
+        progressWrap.style.display = "none";
+      } finally {
+        if (audioCtx && audioCtx.state !== "closed") {
+          await audioCtx.close().catch(() => {});
+        }
+        convertBtn.disabled = false;
+      }
+    });
+
+    // --- Terms & Conditions modal controls ---
+    const termsModal = document.getElementById("termsModal");
+    const openTermsBtn = document.getElementById("openTermsBtn");
+    const closeTermsBtn = document.getElementById("closeTermsBtn");
+    const acceptTermsBtn = document.getElementById("acceptTermsBtn");
+
+    function openTermsModal() {
+      termsModal.classList.add("open");
+    }
+
+    function closeTermsModal() {
+      termsModal.classList.remove("open");
+    }
+
+    openTermsBtn.addEventListener("click", openTermsModal);
+    closeTermsBtn.addEventListener("click", closeTermsModal);
+    acceptTermsBtn.addEventListener("click", closeTermsModal);
+
+    // Close the modal if the user clicks outside the box
+    termsModal.addEventListener("click", (event) => {
+      if (event.target === termsModal) {
+        closeTermsModal();
+      }
+    });
+
+    // Close the modal when pressing the Escape key
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && termsModal.classList.contains("open")) {
+        closeTermsModal();
+      }
+    });
+  </script>
+</body>
+</html>

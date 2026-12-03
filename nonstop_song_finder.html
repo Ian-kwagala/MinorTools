@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nonstop Finder — Every song in the mix. Timestamped.</title>
+  <!-- Website icon (favicon): mint-green circle with dark music note, embedded so no extra file is needed -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2334d399'/%3E%3Cpath d='M42 18v21.5a6.5 6.5 0 1 1-4-6V24l-12 3v16.5a6.5 6.5 0 1 1-4-6V22l20-4z' fill='%23062118'/%3E%3C/svg%3E" />
+  <style>
+    /* Sleek dark theme matching the Nonstop Finder design */
+    :root {
+      --bg: #080b14;
+      --surface: #111522;
+      --surface-2: #161b2c;
+      --border: #1f273d;
+      --text: #f8fafc;
+      --muted: #8b95ad;
+      --mint: #34d399;
+      --mint-hover: #24c089;
+      --purple: #a78bfa;
+      --danger: #f87171;
+      --amber: #fbbf24;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* Top Navigation Bar */
+    nav {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 1.08rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--mint);
+      color: #062118;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    .brand span { color: var(--mint); font-weight: 600; }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      transition: color 0.2s;
+      cursor: pointer;
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-dot-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+      display: inline-block;
+    }
+    .dot.online { background: var(--mint); box-shadow: 0 0 8px rgba(52, 211, 153, 0.7); }
+    .dot.offline { background: var(--danger); }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .btn-outline:hover {
+      border-color: var(--mint);
+      background: rgba(52, 211, 153, 0.08);
+    }
+
+    /* Main Content Container */
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+    }
+
+    /* Hero Section */
+    .hero {
+      text-align: center;
+      margin-bottom: 38px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 22px;
+    }
+
+    .hero h1 {
+      font-size: clamp(2.2rem, 5.5vw, 3.5rem);
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+
+    .gradient-word {
+      display: block;
+      background: linear-gradient(90deg, #34d399 0%, #6ee7b7 35%, #a78bfa 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero p {
+      color: var(--muted);
+      font-size: 1rem;
+      max-width: 520px;
+      margin: 0 auto;
+      line-height: 1.6;
+    }
+
+    /* Main Glowing Input Box */
+    .search-card {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      margin-bottom: 34px;
+      box-shadow:
+        0 0 70px rgba(52, 211, 153, 0.12),
+        0 20px 45px rgba(0, 0, 0, 0.45);
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      margin-bottom: 16px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .mode-btn.active {
+      background: #1c2235;
+      color: var(--text);
+    }
+
+    .input-row {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .input-row input[type="url"] {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 14px 16px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .input-row input[type="url"]:focus { border-color: var(--mint); }
+    .input-row input[type="url"]::placeholder { color: #5b647a; }
+
+    .dropzone {
+      flex: 1;
+      border: 1.5px dashed var(--border);
+      background: var(--bg);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--mint);
+      background: rgba(52, 211, 153, 0.05);
+    }
+    .dropzone-text { color: var(--muted); font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dropzone-file { color: var(--mint); font-weight: 600; font-size: 0.88rem; }
+
+    .btn-mint {
+      background: var(--mint);
+      color: #052016;
+      border: none;
+      border-radius: 12px;
+      padding: 0 24px;
+      min-height: 48px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s, transform 0.1s, opacity 0.2s;
+    }
+    .btn-mint:hover { background: var(--mint-hover); }
+    .btn-mint:active { transform: scale(0.98); }
+    .btn-mint:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .card-subbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .card-subbar select {
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      outline: none;
+    }
+
+    /* 3-Step Feature Cards (Matching Mockup) */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .step-card {
+      background: rgba(17, 21, 34, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    .step-num {
+      color: var(--mint);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .step-card h3 {
+      font-size: 0.98rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .step-card p {
+      color: var(--muted);
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
+
+    /* Live Progress & Results Panels */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+
+    .progress-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 8px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--mint), var(--purple));
+      transition: width 0.35s ease;
+    }
+
+    .progress-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .eta-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .eta-pill {
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--mint);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .results-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .btn-ghost {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 13px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-ghost:hover { border-color: var(--mint); }
+
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.12);
+      color: var(--danger);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      border-radius: 9px;
+      padding: 7px 13px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .song-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+
+    .song-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 11px;
+    }
+
+    .song-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .song-num { color: var(--mint); font-family: monospace; font-weight: 700; width: 24px; text-align: right; flex-shrink: 0; }
+    .song-info { min-width: 0; }
+    .song-title { font-weight: 600; font-size: 0.94rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .song-artist { color: var(--muted); font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .song-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+    .time-badge {
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.78rem;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-family: monospace;
+    }
+
+    .remove-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 1.15rem;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+    .remove-btn:hover { color: var(--danger); }
+
+    /* Spotify Export Bar inside Results */
+    .export-bar {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .export-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 10px;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .export-row input, .export-row select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      outline: none;
+    }
+
+    .result-banner {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(52, 211, 153, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      font-size: 0.88rem;
+    }
+    .result-banner a { color: var(--mint); font-weight: 700; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 24px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 18px;
+      margin-bottom: 10px;
+    }
+
+    .footer-links a {
+      color: var(--muted);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .footer-links a:hover { color: var(--text); }
+
+    .disclaimer {
+      font-size: 0.76rem;
+      color: #64748b;
+      margin-top: 6px;
+    }
+
+    /* Modals (Consent / Permissions / Privacy / Terms / DMCA) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 6, 12, 0.82);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      max-width: 560px;
+      width: 100%;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .modal-header h2 { font-size: 1.15rem; }
+
+    .modal-body {
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.6;
+    }
+
+    .modal-body ul {
+      margin: 10px 0 14px 18px;
+    }
+
+    .modal-body li { margin-bottom: 6px; }
+    .modal-body b { color: var(--text); }
+
+    .consent-check {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 10px;
+      margin: 16px 0;
+      color: var(--text);
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .consent-check input { margin-top: 3px; accent-color: var(--mint); }
+
+    .key-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .key-fields input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 0.86rem;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 700px) {
+      .nav-links { display: none; }
+      .input-row { flex-direction: column; }
+      .steps-grid { grid-template-columns: 1fr; }
+      .export-row, .key-fields { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Navigation -->
+  <nav>
+    <a class="brand" href="#">
+      <div class="brand-icon">&#9835;</div>
+      Nonstop <span>Finder</span>
+    </a>
+
+    <div class="nav-links">
+      <a href="#how-it-works">How it works</a>
+      <a onclick="openLegalModal('privacy')">Privacy</a>
+      <a onclick="openLegalModal('terms')">Terms</a>
+    </div>
+
+    <div class="nav-right">
+      <div class="status-dot-wrap" title="Background scanner status">
+        <span class="dot" id="serverDot"></span>
+        <span id="serverDotText">Checking...</span>
+      </div>
+      <button class="btn-outline" id="signInBtn" onclick="openSpotifyConsentModal()">Sign in</button>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main>
+    <section class="hero">
+      <div class="eyebrow">Mix Identification</div>
+      <h1>
+        Every song in the mix.
+        <span class="gradient-word">Timestamped.</span>
+      </h1>
+      <p>
+        Paste a link to a nonstop mix or DJ set, or upload the audio, and get the full tracklist in minutes.
+      </p>
+    </section>
+
+    <!-- Glowing Search / Upload Card -->
+    <section class="search-card">
+      <div class="mode-switch">
+        <button class="mode-btn active" id="tabUrl" onclick="switchMode('url')">Paste link</button>
+        <button class="mode-btn" id="tabFile" onclick="switchMode('file')">Upload audio</button>
+      </div>
+
+      <!-- URL Mode -->
+      <div class="input-row" id="urlPanel">
+        <input id="urlInput" type="url" placeholder="Mixcloud, SoundCloud, YouTube, or direct .mp3/.mp4 link" />
+        <button class="btn-mint" id="startBtnUrl" onclick="startScan()">Find songs</button>
+      </div>
+
+      <!-- File Upload Mode -->
+      <div class="input-row hidden" id="filePanel">
+        <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+          <span class="dropzone-text" id="selectedFileName">Click to choose or drop an MP3, MP4, M4A, or WAV file</span>
+          <span class="dropzone-file">Browse</span>
+          <input id="fileInput" type="file" accept="audio/*,video/*" class="hidden" />
+        </div>
+        <button class="btn-mint" id="startBtnFile" onclick="startScan()">Find songs</button>
+      </div>
+
+      <div class="card-subbar">
+        <span>Reads YouTube chapters/tracklists instantly. Mixcloud, SoundCloud &amp; file uploads work best online.</span>
+        <div>
+          <label for="stepSelect" style="margin-right:6px;">Scan detail:</label>
+          <select id="stepSelect">
+            <option value="45">Fast (every 45s)</option>
+            <option value="35" selected>Balanced (every 35s)</option>
+            <option value="20">Thorough (every 20s)</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Progress & Countdown Panel -->
+    <section class="panel hidden" id="progressCard">
+      <div class="progress-top">
+        <div id="statusText" style="font-weight:600;font-size:0.94rem;">Starting...</div>
+        <button class="btn-danger" id="cancelBtn" onclick="cancelScan()">Stop</button>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" id="barFill"></div>
+      </div>
+      <div class="progress-meta">
+        <span id="sourceLabel"></span>
+        <div class="eta-wrap">
+          <span id="percentLabel">0%</span>
+          <span class="eta-pill hidden" id="etaLabel"></span>
+        </div>
+      </div>
+      <!-- Friendly 1-click switch to Upload Audio if YouTube blocks a cloud server IP -->
+      <div id="youtubeFallbackBox" class="hidden" style="margin-top:14px;padding:12px 14px;border-radius:10px;background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.3);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+        <span style="font-size:0.86rem;color:#fde68a;">Tip: Uploading the MP3/MP4 directly works 100% of the time on online servers.</span>
+        <button class="btn-mint" style="min-height:36px;padding:0 16px;font-size:0.84rem;" onclick="switchToUploadFallback()">Switch to Upload audio</button>
+      </div>
+    </section>
+
+    <!-- Results & Playlist Export Panel -->
+    <section class="panel hidden" id="resultsCard">
+      <div class="results-top">
+        <h2 style="font-size:1.1rem;">Tracklist (<span id="songCount">0</span> songs)</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button class="btn-ghost" onclick="copyPlaylist()">Copy list</button>
+          <button class="btn-ghost" onclick="downloadPlaylist('txt')">Download .TXT</button>
+          <button class="btn-ghost" onclick="downloadPlaylist('csv')">Download .CSV</button>
+        </div>
+      </div>
+
+      <ul class="song-list" id="songList"></ul>
+      <p id="emptyNote" class="hidden" style="text-align:center;color:var(--muted);padding:20px 0;font-size:0.9rem;">
+        Listening for songs...
+      </p>
+
+      <!-- Export to Spotify Section -->
+      <div class="export-bar">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <span id="exportSpotifyStatus" style="font-size:0.88rem;color:var(--muted);">
+            Connect your Spotify account to save this tracklist as a playlist.
+          </span>
+          <button class="btn-outline" id="exportConnectBtn" onclick="openSpotifyConsentModal()">
+            Connect Spotify
+          </button>
+        </div>
+
+        <div id="exportControls" class="export-row hidden">
+          <input id="playlistNameInput" type="text" placeholder="Playlist name..." />
+          <select id="playlistVisibility">
+            <option value="false" selected>Private</option>
+            <option value="true">Public</option>
+          </select>
+          <button class="btn-mint" id="createPlaylistBtn" onclick="createSpotifyPlaylist()" style="min-height:40px;padding:0 18px;">
+            Save to Spotify
+          </button>
+        </div>
+
+        <div id="spotifyResultBox" class="result-banner hidden"></div>
+      </div>
+    </section>
+
+    <!-- 3-Step Cards (Matches Mockup) -->
+    <section class="steps-grid" id="how-it-works">
+      <div class="step-card">
+        <div class="step-num">01</div>
+        <h3>Add your mix</h3>
+        <p>Link or upload any nonstop set.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">02</div>
+        <h3>We listen</h3>
+        <p>Audio is scanned segment by segment.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">03</div>
+        <h3>Get the list</h3>
+        <p>Titles, artists and timestamps.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer with Legal & Trademark Notices -->
+  <footer>
+    <div class="footer-links">
+      <a onclick="openLegalModal('terms')">End-User Agreement</a>
+      <a onclick="openLegalModal('privacy')">Privacy Policy</a>
+      <a onclick="openLegalModal('dmca')">DMCA &amp; Copyright</a>
+      <a id="footerDisconnectLink" class="hidden" onclick="disconnectSpotify()" style="color:var(--danger);">
+        Disconnect Spotify &amp; Delete Data
+      </a>
+    </div>
+    <div>&copy; 2026 Nonstop Finder</div>
+    <div class="disclaimer">
+      Nonstop Finder is an independent tool and is not affiliated with, endorsed by, or sponsored by Spotify.
+    </div>
+  </footer>
+
+  <!-- Permission & Consent Modal (Shown BEFORE accessing Spotify user data) -->
+  <div class="modal-backdrop hidden" id="consentModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Permission to Connect Spotify</h2>
+        <button class="remove-btn" onclick="closeModal('consentModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>Before you connect your Spotify account, please review how Nonstop Finder handles your data:</p>
+        <ul>
+          <li><b>Minimum permissions only:</b> We only ask for permission to create playlists and add tracks (<code>playlist-modify-private</code>, <code>playlist-modify-public</code>) and read your display name.</li>
+          <li><b>Temporary session only:</b> Your login token is kept only in temporary session memory using a secure cookie. We never store your Spotify password or build a database of Spotify content.</li>
+          <li><b>No AI training or selling data:</b> Your Spotify data is never sold, shared with ad networks, or used for AI/machine learning.</li>
+          <li><b>Instant deletion:</b> You can click <b>Disconnect &amp; Delete Data</b> at any time to immediately and permanently erase your session data (within seconds, well ahead of the 5-day limit).</li>
+          <li><b>Third-party beneficiary:</b> Spotify AB is a third-party beneficiary of our End-User Agreement and may enforce its terms directly.</li>
+        </ul>
+
+        <!-- Shown only in local desktop mode when server env vars are not set -->
+        <div id="localKeysSection" class="hidden">
+          <p style="margin-top:10px;"><b>Local Developer Keys (one-time setup):</b> Paste your free keys from <a href="https://developer.spotify.com/dashboard" target="_blank" style="color:var(--mint);">Spotify Developer Dashboard</a> with Redirect URI <code id="modalRedirectUri"></code>:</p>
+          <div class="key-fields">
+            <input id="modalClientId" type="text" placeholder="Client ID" />
+            <input id="modalClientSecret" type="password" placeholder="Client Secret" />
+          </div>
+        </div>
+
+        <label class="consent-check">
+          <input type="checkbox" id="consentCheckbox" onchange="updateConsentButton()" />
+          <span>
+            I have read and agree to the <a onclick="openLegalModal('terms')" style="color:var(--mint);text-decoration:underline;cursor:pointer;">End-User Agreement</a>
+            and <a onclick="openLegalModal('privacy')" style="color:var(--mint);text-decoration:underline;cursor:pointer;">Privacy Policy</a>, and I give permission to connect my Spotify account.
+          </span>
+        </label>
+
+        <!-- Account Management when already connected -->
+        <div id="connectedAccountInfo" class="hidden" style="margin-top:10px;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+          Connected as <b id="connectedUserName"></b>.
+          <div style="margin-top:10px;">
+            <button class="btn-danger" onclick="disconnectSpotify()">Disconnect &amp; Permanently Delete My Data</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-ghost" onclick="closeModal('consentModal')">Cancel</button>
+        <button class="btn-mint" id="proceedSpotifyBtn" onclick="proceedToSpotifyLogin()" disabled style="min-height:40px;padding:0 18px;">
+          Continue to Spotify
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legal / Privacy / DMCA Modal -->
+  <div class="modal-backdrop hidden" id="legalModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="legalModalTitle">Privacy Policy</h2>
+        <button class="remove-btn" onclick="closeModal('legalModal')">&times;</button>
+      </div>
+      <div class="modal-body" id="legalModalBody"></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" onclick="closeModal('legalModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Automatically talk to http://127.0.0.1:8000 when opened from disk (file://),
+    // or use the same online website address when hosted on the web.
+    const API_BASE =
+      window.location.protocol === "file:" ? "http://127.0.0.1:8000" : window.location.origin;
+
+    // App state
+    let currentMode = "url";
+    let selectedFile = null;
+    let currentJobId = null;
+    let pollTimer = null;
+    let countdownTimer = null;
+    let liveEtaSeconds = null;
+    let currentSongs = [];
+    let removedKeys = new Set();
+    let currentSourceName = "Nonstop Mix";
+    let spotifyState = { configured: false, managed_by_env: false, connected: false, user_name: "", redirect_uri: "" };
+
+    // Optional session token header for local file:// mode where cookies don't apply cross-origin
+    let localSessionId = sessionStorage.getItem("nf_session_id") || "";
+
+    function apiHeaders(extra = {}) {
+      const headers = { ...extra };
+      if (localSessionId) headers["X-Session-Id"] = localSessionId;
+      return headers;
+    }
+
+    // Listen for Spotify OAuth completion message when opened from file://
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "nf_spotify_connected" && event.data.sessionId) {
+        localSessionId = event.data.sessionId;
+        sessionStorage.setItem("nf_session_id", localSessionId);
+        checkSpotifyStatus();
+        closeModal("consentModal");
+      }
+    });
+
+    // Check backend & Spotify status on page load
+    async function initStatus() {
+      const dot = document.getElementById("serverDot");
+      const text = document.getElementById("serverDotText");
+      try {
+        const res = await fetch(`${API_BASE}/api/health`, { credentials: "include" });
+        if (res.ok) {
+          dot.className = "dot online";
+          text.textContent = "Online";
+          await checkSpotifyStatus();
+          return;
+        }
+      } catch (err) {}
+      dot.className = "dot offline";
+      text.textContent = "Offline";
+    }
+
+    async function checkSpotifyStatus() {
+      try {
+        const res = await fetch(`${API_BASE}/api/spotify/status`, {
+          credentials: "include",
+          headers: apiHeaders(),
+        });
+        if (!res.ok) return;
+        spotifyState = await res.json();
+
+        const signInBtn = document.getElementById("signInBtn");
+        const exportStatus = document.getElementById("exportSpotifyStatus");
+        const exportConnectBtn = document.getElementById("exportConnectBtn");
+        const exportControls = document.getElementById("exportControls");
+        const footerDisconnect = document.getElementById("footerDisconnectLink");
+
+        if (spotifyState.connected) {
+          signInBtn.textContent = spotifyState.user_name || "Connected";
+          exportStatus.textContent = `Connected to Spotify as ${spotifyState.user_name}`;
+          exportConnectBtn.classList.add("hidden");
+          exportControls.classList.remove("hidden");
+          footerDisconnect.classList.remove("hidden");
+        } else {
+          signInBtn.textContent = "Sign in";
+          exportStatus.textContent = "Connect your Spotify account to save this tracklist as a playlist.";
+          exportConnectBtn.classList.remove("hidden");
+          exportControls.classList.add("hidden");
+          footerDisconnect.classList.add("hidden");
+        }
+      } catch (err) {}
+    }
+
+    initStatus();
+
+    // Switch between Paste link and Upload audio
+    function switchMode(mode) {
+      currentMode = mode;
+      document.getElementById("tabUrl").classList.toggle("active", mode === "url");
+      document.getElementById("tabFile").classList.toggle("active", mode === "file");
+      document.getElementById("urlPanel").classList.toggle("hidden", mode !== "url");
+      document.getElementById("filePanel").classList.toggle("hidden", mode !== "file");
+    }
+
+    // Drag-and-drop audio/video file selection
+    const fileInput = document.getElementById("fileInput");
+    const dropzone = document.getElementById("dropzone");
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length > 0) setSelectedFile(fileInput.files[0]);
+    });
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length > 0) setSelectedFile(e.dataTransfer.files[0]);
+    });
+
+    function setSelectedFile(file) {
+      selectedFile = file;
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      document.getElementById("selectedFileName").textContent = `${file.name} (${mb} MB)`;
+      document.getElementById("selectedFileName").style.color = "var(--text)";
+    }
+
+    // Countdown helpers
+    function formatCountdown(secs) {
+      if (secs === null || secs === undefined) return "";
+      const s = Math.max(0, Math.round(secs));
+      if (s <= 2) return "Finishing up...";
+      const hours = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      const rem = s % 60;
+      if (hours > 0) return `~${hours}h ${mins}m left`;
+      if (mins > 0) return `~${mins}m ${String(rem).padStart(2, "0")}s left`;
+      return `~${rem}s left`;
+    }
+
+    function startSmoothCountdown() {
+      if (countdownTimer) clearInterval(countdownTimer);
+      countdownTimer = setInterval(() => {
+        if (liveEtaSeconds !== null && liveEtaSeconds > 1) {
+          liveEtaSeconds -= 1;
+          document.getElementById("etaLabel").textContent = formatCountdown(liveEtaSeconds);
+        }
+      }, 1000);
+    }
+
+    function stopSmoothCountdown() {
+      if (countdownTimer) clearInterval(countdownTimer);
+      countdownTimer = null;
+      liveEtaSeconds = null;
+    }
+
+    function setBusy(busy) {
+      ["startBtnUrl", "startBtnFile"].forEach((id) => {
+        const b = document.getElementById(id);
+        b.disabled = busy;
+        b.textContent = busy ? "Scanning..." : "Find songs";
+      });
+    }
+
+    // Start background scan
+    async function startScan() {
+      const stepSeconds = parseInt(document.getElementById("stepSelect").value, 10);
+      removedKeys.clear();
+      currentSongs = [];
+      renderSongs();
+      document.getElementById("spotifyResultBox").classList.add("hidden");
+      document.getElementById("youtubeFallbackBox").classList.add("hidden");
+      setBusy(true);
+
+      try {
+        let response;
+        if (currentMode === "url") {
+          const url = document.getElementById("urlInput").value.trim();
+          if (!url) { alert("Please paste a nonstop mix link first."); setBusy(false); return; }
+          response = await fetch(`${API_BASE}/api/scan/url`, {
+            method: "POST",
+            credentials: "include",
+            headers: apiHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ url, step_seconds: stepSeconds }),
+          });
+        } else {
+          if (!selectedFile) { alert("Please choose a video or audio file first."); setBusy(false); return; }
+          const formData = new FormData();
+          formData.append("file", selectedFile);
+          formData.append("step_seconds", String(stepSeconds));
+          response = await fetch(`${API_BASE}/api/scan/file`, {
+            method: "POST",
+            credentials: "include",
+            headers: apiHeaders(),
+            body: formData,
+          });
+        }
+
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Could not start scan.");
+
+        currentJobId = data.job_id;
+        document.getElementById("progressCard").classList.remove("hidden");
+        document.getElementById("resultsCard").classList.remove("hidden");
+        document.getElementById("cancelBtn").classList.remove("hidden");
+
+        if (pollTimer) clearInterval(pollTimer);
+        startSmoothCountdown();
+        pollJobStatus();
+        pollTimer = setInterval(pollJobStatus, 1500);
+      } catch (err) {
+        alert(err.message.includes("Failed to fetch") ? "Scanner is offline. Please start the backend server." : err.message);
+        initStatus();
+        setBusy(false);
+      }
+    }
+
+    async function pollJobStatus() {
+      if (!currentJobId) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/jobs/${currentJobId}`, { credentials: "include" });
+        if (!res.ok) return;
+        const job = await res.json();
+
+        currentSourceName = job.source_name || "Nonstop Mix";
+        const plInput = document.getElementById("playlistNameInput");
+        if (!plInput.value) plInput.value = currentSourceName;
+
+        document.getElementById("statusText").textContent = job.message;
+        document.getElementById("sourceLabel").textContent =
+          job.duration_label ? `${currentSourceName} (${job.duration_label})` : currentSourceName;
+        document.getElementById("barFill").style.width = `${job.percent}%`;
+        document.getElementById("percentLabel").textContent = `${job.percent}%`;
+
+        const etaEl = document.getElementById("etaLabel");
+        if (job.status === "scanning" && job.eta_seconds !== null && job.eta_seconds !== undefined) {
+          liveEtaSeconds = job.eta_seconds;
+          etaEl.textContent = job.eta_label || formatCountdown(liveEtaSeconds);
+          etaEl.classList.remove("hidden");
+        } else if (job.eta_label) {
+          liveEtaSeconds = null;
+          etaEl.textContent = job.eta_label;
+          etaEl.classList.remove("hidden");
+        } else {
+          liveEtaSeconds = null;
+          etaEl.classList.add("hidden");
+        }
+
+        currentSongs = (job.songs || []).filter((s) => !removedKeys.has(`${s.artist}|${s.title}`));
+        renderSongs();
+
+        if (["done", "error", "cancelled"].includes(job.status)) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          stopSmoothCountdown();
+          document.getElementById("cancelBtn").classList.add("hidden");
+          document.getElementById("youtubeFallbackBox").classList.toggle("hidden", !job.fallback_upload);
+          setBusy(false);
+        }
+      } catch (err) {}
+    }
+
+    // One-click helper to switch straight to Upload Audio when YouTube blocks a cloud IP
+    function switchToUploadFallback() {
+      switchMode("file");
+      document.getElementById("youtubeFallbackBox").classList.add("hidden");
+      document.getElementById("dropzone").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    async function cancelScan() {
+      if (!currentJobId) return;
+      await fetch(`${API_BASE}/api/jobs/${currentJobId}/cancel`, { method: "POST", credentials: "include" });
+      document.getElementById("statusText").textContent = "Stopping scan...";
+    }
+
+    function renderSongs() {
+      const listEl = document.getElementById("songList");
+      const emptyEl = document.getElementById("emptyNote");
+      document.getElementById("songCount").textContent = String(currentSongs.length);
+
+      if (currentSongs.length === 0) {
+        listEl.innerHTML = "";
+        emptyEl.classList.remove("hidden");
+        return;
+      }
+
+      emptyEl.classList.add("hidden");
+      listEl.innerHTML = currentSongs.map((song, idx) => `
+        <li class="song-item">
+          <div class="song-left">
+            <span class="song-num">${String(idx + 1).padStart(2, "0")}</span>
+            <div class="song-info">
+              <div class="song-title">${escapeHtml(song.title)}</div>
+              <div class="song-artist">${escapeHtml(song.artist)}</div>
+            </div>
+          </div>
+          <div class="song-right">
+            <span class="time-badge">${escapeHtml(song.timestamp)}</span>
+            <button class="remove-btn" title="Remove song" onclick="removeSong(${idx})">&times;</button>
+          </div>
+        </li>
+      `).join("");
+    }
+
+    function removeSong(idx) {
+      const song = currentSongs[idx];
+      if (!song) return;
+      removedKeys.add(`${song.artist}|${song.title}`);
+      currentSongs.splice(idx, 1);
+      renderSongs();
+    }
+
+    function copyPlaylist() {
+      if (currentSongs.length === 0) return;
+      const text = currentSongs.map((s, i) => `${i + 1}. ${s.artist} - ${s.title} [${s.timestamp}]`).join("\n");
+      navigator.clipboard.writeText(text).then(() => alert("Tracklist copied to clipboard!"));
+    }
+
+    function downloadPlaylist(format) {
+      if (currentSongs.length === 0) return;
+      const safeName = currentSourceName.replace(/[^a-z0-9-_ ]/gi, "").trim() || "nonstop_tracklist";
+      let content = "";
+      let mime = "text/plain";
+
+      if (format === "csv") {
+        mime = "text/csv";
+        const rows = ["Number,Artist,Title,Timestamp"];
+        currentSongs.forEach((s, i) => {
+          const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+          rows.push(`${i + 1},${esc(s.artist)},${esc(s.title)},${esc(s.timestamp)}`);
+        });
+        content = rows.join("\n") + "\n";
+      } else {
+        const lines = [`# Tracklist from: ${currentSourceName}`, `# Total songs: ${currentSongs.length}`, ""];
+        currentSongs.forEach((s, i) => lines.push(`${i + 1}. ${s.artist} - ${s.title} [${s.timestamp}]`));
+        content = lines.join("\n") + "\n";
+      }
+
+      const blob = new Blob([content], { type: mime });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `${safeName}.${format}`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    }
+
+    // --- Consent-First Spotify Connection & Data Deletion ---
+
+    async function openSpotifyConsentModal() {
+      await checkSpotifyStatus();
+      document.getElementById("consentCheckbox").checked = false;
+      document.getElementById("proceedSpotifyBtn").disabled = true;
+      document.getElementById("modalRedirectUri").textContent =
+        spotifyState.redirect_uri || `${API_BASE}/api/spotify/callback`;
+
+      const showLocalKeys = !spotifyState.managed_by_env && !spotifyState.configured;
+      document.getElementById("localKeysSection").classList.toggle("hidden", !showLocalKeys);
+      document.getElementById("connectedAccountInfo").classList.toggle("hidden", !spotifyState.connected);
+      document.getElementById("connectedUserName").textContent = spotifyState.user_name || "Spotify User";
+      document.getElementById("proceedSpotifyBtn").classList.toggle("hidden", spotifyState.connected);
+
+      document.getElementById("consentModal").classList.remove("hidden");
+    }
+
+    function updateConsentButton() {
+      document.getElementById("proceedSpotifyBtn").disabled = !document.getElementById("consentCheckbox").checked;
+    }
+
+    async function proceedToSpotifyLogin() {
+      if (!document.getElementById("consentCheckbox").checked) return;
+
+      // Save local keys first if running locally and not yet configured
+      if (!spotifyState.managed_by_env && !spotifyState.configured) {
+        const client_id = document.getElementById("modalClientId").value.trim();
+        const client_secret = document.getElementById("modalClientSecret").value.trim();
+        if (!client_id || !client_secret) {
+          alert("Please enter your Spotify Client ID and Client Secret first.");
+          return;
+        }
+        const res = await fetch(`${API_BASE}/api/spotify/setup`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            client_id,
+            client_secret,
+            redirect_uri: `${API_BASE}/api/spotify/callback`,
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          alert(err.detail || "Could not save Spotify keys.");
+          return;
+        }
+      }
+
+      // Open Spotify OAuth with explicit consent flag
+      window.open(`${API_BASE}/api/spotify/login?consent=accepted`, "_blank");
+      const timer = setInterval(async () => {
+        await checkSpotifyStatus();
+        if (spotifyState.connected) {
+          clearInterval(timer);
+          closeModal("consentModal");
+        }
+      }, 2000);
+      setTimeout(() => clearInterval(timer), 120000);
+    }
+
+    async function disconnectSpotify() {
+      await fetch(`${API_BASE}/api/spotify/disconnect`, {
+        method: "POST",
+        credentials: "include",
+        headers: apiHeaders(),
+      });
+      localSessionId = "";
+      sessionStorage.removeItem("nf_session_id");
+      await checkSpotifyStatus();
+      closeModal("consentModal");
+      alert("Disconnected! All your Spotify session data has been permanently deleted.");
+    }
+
+    async function createSpotifyPlaylist() {
+      if (currentSongs.length === 0) return;
+      const btn = document.getElementById("createPlaylistBtn");
+      const box = document.getElementById("spotifyResultBox");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      box.classList.add("hidden");
+
+      try {
+        const name = document.getElementById("playlistNameInput").value.trim() || currentSourceName;
+        const isPublic = document.getElementById("playlistVisibility").value === "true";
+
+        const res = await fetch(`${API_BASE}/api/spotify/create-playlist`, {
+          method: "POST",
+          credentials: "include",
+          headers: apiHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ name, public: isPublic, songs: currentSongs }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Could not create Spotify playlist.");
+
+        let html = `Saved <b>${data.added_count}</b> tracks to Spotify! `;
+        if (data.playlist_url) html += `<a href="${data.playlist_url}" target="_blank">Open Playlist &rarr;</a>`;
+        if (data.not_found && data.not_found.length > 0) {
+          html += `<div style="color:var(--muted);font-size:0.8rem;margin-top:4px;">Not matched (${data.not_found.length}): ${escapeHtml(data.not_found.join(", "))}</div>`;
+        }
+        box.innerHTML = html;
+        box.classList.remove("hidden");
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save to Spotify";
+      }
+    }
+
+    // Legal, Privacy & DMCA Modals
+    function openLegalModal(type) {
+      const title = document.getElementById("legalModalTitle");
+      const body = document.getElementById("legalModalBody");
+
+      if (type === "terms") {
+        title.textContent = "End-User Agreement";
+        body.innerHTML = `
+          <p>By using Nonstop Finder, you agree to the following terms:</p>
+          <ul>
+            <li><b>Personal Use Only:</b> Nonstop Finder is provided for personal, non-commercial use to identify tracks in mixes and create playlists.</li>
+            <li><b>No Stream Ripping:</b> You may not use this tool to download, rip, or make permanent copies of Spotify audio content.</li>
+            <li><b>Spotify Third-Party Beneficiary:</b> When you choose to connect your Spotify account, you agree that Spotify AB is a third-party beneficiary of this agreement and has the right to enforce these terms directly against you.</li>
+            <li><b>No Warranty:</b> This tool is provided "as is" without warranties of any kind. Nonstop Finder is not affiliated with or endorsed by Spotify.</li>
+          </ul>
+        `;
+      } else if (type === "privacy") {
+        title.textContent = "Privacy Policy & Cookie Notice";
+        body.innerHTML = `
+          <p>We follow strict data-minimization and GDPR principles:</p>
+          <ul>
+            <li><b>What we collect:</b> Only your temporary Spotify OAuth token, user ID, and display name when you explicitly choose to connect Spotify.</li>
+            <li><b>Cookies:</b> We use a single strictly necessary <code>HttpOnly</code> session cookie to keep you signed in during your visit. No tracking or advertising cookies are used.</li>
+            <li><b>No Storage or AI Training:</b> Uploaded mixes are deleted immediately after scanning. Spotify content is never cached in a database, sold, shared with ad networks, or used for AI/ML training.</li>
+            <li><b>Your Right to Delete:</b> Click <b>Disconnect Spotify &amp; Delete Data</b> at any time to immediately and permanently delete all your session data.</li>
+          </ul>
+        `;
+      } else {
+        title.textContent = "DMCA & Copyright Notice";
+        body.innerHTML = `
+          <p>Nonstop Finder respects intellectual property rights and complies with copyright laws including the U.S. Digital Millennium Copyright Act (DMCA).</p>
+          <ul>
+            <li><b>No Content Hosting:</b> We do not host, store, or distribute audio files. Temporary clips used for identification are deleted immediately after processing.</li>
+            <li><b>Notice &amp; Takedown:</b> If you believe any material processed through this service infringes your copyright, please contact our Designated Copyright Agent with the work details and your contact information.</li>
+            <li><b>Repeat Infringer Policy:</b> Users who repeatedly misuse the service to infringe copyright will have their access permanently terminated.</li>
+          </ul>
+        `;
+      }
+      document.getElementById("legalModal").classList.remove("hidden");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
