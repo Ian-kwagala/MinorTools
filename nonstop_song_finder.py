@@ -664,21 +664,38 @@ class SpotifyPlaylistRequest(BaseModel):
     songs: List[Dict[str, str]]
 
 
+# --- MinorTools Hub & Live Folder Discovery Routes ---
+
 @app.get("/")
 async def home_page():
-    """Serve nonstop_song_finder.html when visiting the server URL."""
+    """Serve the MinorTools index launcher at `/` (falling back to nonstop_song_finder.html)."""
+    index_file = Path(__file__).parent / "index.html"
+    if index_file.exists():
+        return FileResponse(index_file)
     if not HTML_FILE.exists():
         raise HTTPException(status_code=404, detail="nonstop_song_finder.html not found.")
     return FileResponse(HTML_FILE)
 
 
+@app.get("/api/tools")
+async def list_project_tools():
+    """Scan the MinorTools folder on each request, update tools-manifest.js, and return all tools."""
+    from server import sync_manifest
+
+    tools = sync_manifest(Path(__file__).parent)
+    return JSONResponse(
+        {"ok": True, "source": "live-server", "tools": tools},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.get("/favicon.ico")
 async def favicon():
-    """Serve the Nonstop Finder SVG icon so browser tabs always show our favicon."""
+    """Serve the MinorTools SVG icon so browser tabs always show a crisp favicon."""
     svg = (
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
-        "<circle cx='32' cy='32' r='30' fill='#34d399'/>"
-        "<path d='M42 18v21.5a6.5 6.5 0 1 1-4-6V24l-12 3v16.5a6.5 6.5 0 1 1-4-6V22l20-4z' fill='#062118'/>"
+        "<rect width='64' height='64' rx='16' fill='#0f172a'/>"
+        "<path d='M20 24h24M20 32h16M20 40h20' stroke='#34d399' stroke-width='5' stroke-linecap='round'/>"
         "</svg>"
     )
     return HTMLResponse(content=svg, media_type="image/svg+xml")
@@ -1027,6 +1044,19 @@ async def spotify_create_playlist(payload: SpotifyPlaylistRequest, request: Requ
         "added_count": len(track_uris),
         "not_found": not_found,
     })
+
+
+# Catch-all static route (placed after all `/api/*` endpoints) so clicking any tool card
+# on `index.html` serves that tool's `.html` file or subfolder assets safely.
+@app.get("/{resource_path:path}")
+async def serve_project_tool_asset(resource_path: str):
+    """Serve any HTML tool or static asset placed inside the MinorTools folder."""
+    from server import resolve_safe_static_file
+
+    target = resolve_safe_static_file(resource_path, Path(__file__).parent)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Tool or resource not found.")
+    return FileResponse(target, headers={"Cache-Control": "no-cache"})
 
 
 # =============================================================================

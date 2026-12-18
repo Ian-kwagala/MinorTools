@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MinorTools — Utility Launcher</title>
+  <meta
+    name="description"
+    content="Central launcher for all utilities in MinorTools. Any HTML tool added to the project folder appears here automatically and opens in one click."
+  />
+
+  <!-- Embedded SVG favicon so no external icon asset is needed -->
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Cpath d='M18 23h28M18 32h18M18 41h23' stroke='%2334d399' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="./index.css" />
+</head>
+<body>
+  <!-- =====================================================================
+       1. STICKY TOP NAVIGATION HEADER
+       Shows brand logo, live folder sync status, and Rescan / Scan Folder controls
+       ===================================================================== -->
+  <header class="site-header">
+    <div class="header-inner">
+      <!-- Brand Home Link -->
+      <a class="brand" href="./index.html" id="brandHomeLink">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M4 7h16M4 12h10M4 17h13" />
+          </svg>
+        </span>
+        <span>MinorTools</span>
+      </a>
+
+      <!-- Right-side Sync Badge & Folder Refresh Actions -->
+      <div class="header-actions">
+        <div class="sync-indicator" id="syncStatusBadge" title="Tool folder sync status">
+          <span class="sync-dot" id="syncDot"></span>
+          <span id="syncStatusText">Auto-indexed</span>
+        </div>
+
+        <!-- Hidden directory input revealed only on `file://` so offline users can scan local folders directly -->
+        <input type="file" id="localFolderInput" webkitdirectory multiple class="hidden" />
+        <button
+          type="button"
+          class="btn-subtle hidden"
+          id="scanLocalFolderBtn"
+          title="Scan your local MinorTools folder directly in the browser"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+          </svg>
+          <span>Scan Folder</span>
+        </button>
+
+        <!-- Manual refresh button to re-query the project folder on demand -->
+        <button
+          type="button"
+          class="btn-subtle"
+          id="rescanToolsBtn"
+          title="Rescan project folder for newly added tools"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       2. MAIN TOOL LAUNCHER DIRECTORY
+       ===================================================================== -->
+  <main class="main-container">
+    <!-- Page Heading & Summary -->
+    <section class="intro-section">
+      <h1>Project Tools</h1>
+      <p>
+        Select any utility below to launch it immediately. Every new tool added to the
+        project folder is indexed and added here automatically.
+      </p>
+    </section>
+
+    <!-- Search Input, Grid/List View Switcher & Dynamic Category Chips -->
+    <section class="toolbar" aria-label="Filter and search tools">
+      <div class="search-row">
+        <!-- Instant Search Box (press `/` or `Ctrl+K` to focus, `Enter` to open top result) -->
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+          </span>
+          <input
+            type="search"
+            id="toolSearchInput"
+            class="search-input"
+            placeholder="Search tools by name, function, or filename — press Enter to open..."
+            autocomplete="off"
+            aria-label="Search tools"
+          />
+          <kbd class="kbd-hint" id="searchShortcutHint">/</kbd>
+        </div>
+
+        <!-- Toggle between Multi-Column Card Grid and Single-Column Compact List -->
+        <div class="view-toggle" role="group" aria-label="Layout view">
+          <button
+            type="button"
+            class="view-btn active"
+            id="gridViewBtn"
+            title="Grid view"
+            aria-label="Grid view"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="7" height="7" x="3" y="3" rx="1" />
+              <rect width="7" height="7" x="14" y="3" rx="1" />
+              <rect width="7" height="7" x="14" y="14" rx="1" />
+              <rect width="7" height="7" x="3" y="14" rx="1" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="view-btn"
+            id="listViewBtn"
+            title="Compact list view"
+            aria-label="Compact list view"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="8" x2="21" y1="6" y2="6" />
+              <line x1="8" x2="21" y1="12" y2="12" />
+              <line x1="8" x2="21" y1="18" y2="18" />
+              <line x1="3" x2="3.01" y1="6" y2="6" />
+              <line x1="3" x2="3.01" y1="12" y2="12" />
+              <line x1="3" x2="3.01" y1="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Auto-generated category filter tabs and visible tool counter -->
+      <div class="filter-row">
+        <div class="filter-chips" id="categoryFilterChips" role="tablist" aria-label="Tool categories"></div>
+        <div class="results-summary" id="resultsSummaryText">Loading tools...</div>
+      </div>
+    </section>
+
+    <!-- Dynamic Tool Cards Grid (populated automatically by JavaScript) -->
+    <section aria-label="Available tools">
+      <div class="tools-grid" id="toolsGrid"></div>
+
+      <!-- Shown only when search filters return zero matches or the folder is empty -->
+      <div class="empty-state hidden" id="emptyStateBox">
+        <h2 id="emptyStateTitle">No matching tools</h2>
+        <p id="emptyStateDesc">Try clearing your search filter or drop a new HTML file into the MinorTools folder.</p>
+        <button type="button" class="btn-subtle" id="resetFiltersBtn">Reset filters</button>
+      </div>
+    </section>
+
+    <!-- Collapsible Reference Guide Explaining Zero-Config Tool Addition -->
+    <details class="guide-details" id="howItWorksDetails">
+      <summary class="guide-summary">
+        <span>How automatic tool discovery works</span>
+        <svg class="guide-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div class="guide-body">
+        <div class="guide-grid">
+          <div class="guide-item">
+            <h3>1. Drop any tool into the folder</h3>
+            <p>
+              Add a standalone file like <code>my-tool.html</code> in the root folder or a multi-file tool at
+              <code>my-tool/index.html</code>. Its title, description, and icon are read automatically.
+            </p>
+          </div>
+          <div class="guide-item">
+            <h3>2. Live local &amp; online indexing</h3>
+            <p>
+              Running <code>python server.py</code> (or <code>python nonstop_song_finder.py</code>) scans the folder live
+              on every load. Pushing to GitHub also auto-updates <code>tools-manifest.js</code>.
+            </p>
+          </div>
+          <div class="guide-item">
+            <h3>3. Optional custom metadata</h3>
+            <p>
+              Want a custom card subtitle or category? Add
+              <code>&lt;meta name="description" content="..."&gt;</code> or
+              <code>&lt;meta name="tool-category" content="..."&gt;</code> in your tool's <code>&lt;head&gt;</code>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <!-- =====================================================================
+       3. PAGE FOOTER
+       ===================================================================== -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>MinorTools &mdash; Self-indexing project launcher</span>
+      <span id="footerSourceInfo">Ready</span>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       4. TOOL DISCOVERY & LAUNCHER LOGIC
+       Loads `tools-manifest.js` synchronously first (works offline & on `file://`),
+       then automatically queries `/api/tools` (live server) or GitHub Pages API.
+       ===================================================================== -->
+  <script src="./tools-manifest.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      // Default GitHub repository used when hosted statically on GitHub Pages
+      const GITHUB_FALLBACK_REPO = "Ian-kwagala/MinorTools";
+
+      // Files and folders excluded from being listed as tools
+      const EXCLUDED_FILES = new Set(["index.html", "index.htm", "404.html"]);
+      const EXCLUDED_DIRS = new Set([
+        ".git", ".github", ".vscode", ".idea", "__pycache__", "node_modules",
+        "venv", ".venv", "env", "dist", "build", "assets", "static",
+        "css", "js", "img", "images", "icons", "lib", "vendor"
+      ]);
+
+      // --- Application UI State ---
+      let allTools = [];
+      let activeCategory = "All";
+      let searchQuery = "";
+      let viewMode = localStorage.getItem("minortools_view") || "grid";
+
+      // --- Cached DOM Element References ---
+      const toolsGrid = document.getElementById("toolsGrid");
+      const emptyStateBox = document.getElementById("emptyStateBox");
+      const emptyStateTitle = document.getElementById("emptyStateTitle");
+      const emptyStateDesc = document.getElementById("emptyStateDesc");
+      const resetFiltersBtn = document.getElementById("resetFiltersBtn");
+      const searchInput = document.getElementById("toolSearchInput");
+      const categoryChipsEl = document.getElementById("categoryFilterChips");
+      const resultsSummaryEl = document.getElementById("resultsSummaryText");
+      const syncDotEl = document.getElementById("syncDot");
+      const syncStatusTextEl = document.getElementById("syncStatusText");
+      const footerSourceInfoEl = document.getElementById("footerSourceInfo");
+      const rescanBtn = document.getElementById("rescanToolsBtn");
+      const scanLocalFolderBtn = document.getElementById("scanLocalFolderBtn");
+      const localFolderInput = document.getElementById("localFolderInput");
+      const gridViewBtn = document.getElementById("gridViewBtn");
+      const listViewBtn = document.getElementById("listViewBtn");
+
+      // Reveal the direct local folder picker when opened directly from disk (`file://`)
+      if (window.location.protocol === "file:") {
+        scanLocalFolderBtn.classList.remove("hidden");
+      }
+
+      // --- Layout View Mode (Grid vs. Compact List) ---
+      function applyViewMode(mode) {
+        viewMode = mode === "list" ? "list" : "grid";
+        localStorage.setItem("minortools_view", viewMode);
+        toolsGrid.classList.toggle("list-view", viewMode === "list");
+        gridViewBtn.classList.toggle("active", viewMode === "grid");
+        listViewBtn.classList.toggle("active", viewMode === "list");
+      }
+
+      gridViewBtn.addEventListener("click", () => applyViewMode("grid"));
+      listViewBtn.addEventListener("click", () => applyViewMode("list"));
+      applyViewMode(viewMode);
+
+      // --- String, Escaping & Auto-Categorization Helpers ---
+
+      // Escape untrusted strings before inserting into HTML templates
+      function escapeHtml(value) {
+        return String(value || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // Turn a raw filename slug like `mp4-to-mp3` into a clean display title
+      function humanizeSlug(slug) {
+        const acronyms = new Set(["mp3", "mp4", "pdf", "csv", "json", "html", "css", "js", "api", "qr", "url", "ui", "ai", "bmi"]);
+        return String(slug || "")
+          .split(/[-_\s]+/)
+          .filter(Boolean)
+          .map((w) => (acronyms.has(w.toLowerCase()) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+          .join(" ") || "Untitled Tool";
+      }
+
+      // Infer a category label automatically from keywords in the tool's title/description
+      function inferCategory(name, description, slug) {
+        const text = `${name} ${description} ${slug}`.toLowerCase();
+        if (/(mp3|mp4|audio|music|song|video|media|mix|playlist|spotify|wav)/.test(text)) return "Audio & Media";
+        if (/(image|photo|png|jpg|svg|color|crop|resize)/.test(text)) return "Image & Design";
+        if (/(json|regex|base64|code|jwt|api|hash|uuid|diff|sql)/.test(text)) return "Developer";
+        if (/(pdf|doc|text|markdown|word|note|csv)/.test(text)) return "Documents & Text";
+        if (/(calc|unit|currency|timer|clock|convert)/.test(text)) return "Converters & Math";
+        return "Utilities";
+      }
+
+      // Build a 2-letter monogram icon (e.g. "QW") if a tool has no `<link rel="icon">`
+      function buildMonogram(name) {
+        const words = String(name || "T").trim().split(/\s+/).filter(Boolean);
+        if (words.length >= 2) {
+          return (words[0][0] + words[1][0]).toUpperCase();
+        }
+        return words[0].slice(0, 2).toUpperCase();
+      }
+
+      // Parse an HTML file's `<title>`, `<meta>`, subtitle, and favicon directly in the browser
+      // (used for GitHub Pages live discovery and offline `file://` folder scanning)
+      function parseToolHtmlString(rawHtml, relPath, hasCompanionPy = false) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(rawHtml, "text/html");
+        const parts = relPath.split("/");
+        const fileName = parts[parts.length - 1];
+        const stem = fileName.replace(/\.html?$/i, "");
+        const isSubfolder = parts.length > 1;
+        const slug = isSubfolder && stem.toLowerCase() === "index" ? parts[parts.length - 2] : stem;
+
+        const getMeta = (key) => {
+          const el = doc.querySelector(`meta[name="${key}" i], meta[property="${key}" i]`);
+          return el ? (el.getAttribute("content") || "").trim() : "";
+        };
+
+        // Split `<title>` taglines (e.g. "Nonstop Finder — Every song in the mix")
+        let rawTitle = (doc.querySelector("title")?.textContent || "").replace(/\s+/g, " ").trim();
+        let tagline = "";
+        for (const sep of [" — ", " – ", " | ", " - "]) {
+          if (rawTitle.includes(sep)) {
+            const [left, right] = rawTitle.split(sep, 2);
+            if (left.trim()) {
+              rawTitle = left.trim();
+              tagline = (right || "").trim();
+              break;
+            }
+          }
+        }
+
+        const h1Text = (doc.querySelector("h1")?.textContent || "").replace(/\s+/g, " ").trim();
+        const subtitleEl = doc.querySelector("p.subtitle, p.tagline, .hero p, main p");
+        const subtitleText = subtitleEl ? subtitleEl.textContent.replace(/\s+/g, " ").trim() : "";
+
+        const name = getMeta("tool-name") || getMeta("application-name") || rawTitle || h1Text || humanizeSlug(slug);
+        const description =
+          getMeta("tool-description") ||
+          getMeta("description") ||
+          getMeta("og:description") ||
+          subtitleText ||
+          tagline ||
+          `Open ${name} directly in your browser.`;
+
+        let icon = getMeta("tool-icon") || (doc.querySelector('link[rel*="icon" i]')?.getAttribute("href") || "").trim();
+        if (icon && !/^(data:|https?:|\/)/i.test(icon) && isSubfolder) {
+          const folderPrefix = parts.slice(0, -1).join("/");
+          icon = `${folderPrefix}/${icon.replace(/^\.\//, "")}`;
+        }
+
+        const usesApi = hasCompanionPy || (rawHtml.includes("/api/") && rawHtml.includes("fetch("));
+        const runtime = getMeta("tool-runtime") || (usesApi ? "Python + Web" : "Browser");
+        const category = getMeta("tool-category") || inferCategory(name, description, slug);
+
+        return {
+          id: slug,
+          name,
+          description,
+          href: relPath,
+          category,
+          runtime,
+          icon
+        };
+      }
+
+      // Normalize tool paths to relative `./...` URLs so links work at `/`, subpaths, and `file://`
+      function normalizeHref(href) {
+        const clean = String(href || "").replace(/^\.\//, "").replace(/^\/+/, "");
+        return `./${clean}`;
+      }
+
+      // --- State Update & UI Rendering ---
+
+      // Deduplicate, sort, update sync status indicators, and re-render the directory
+      function setTools(toolsList, sourceLabel, isLiveServer) {
+        const deduped = new Map();
+        for (const item of toolsList || []) {
+          if (!item || !item.href) continue;
+          const cleanHref = String(item.href).replace(/^\.\//, "").replace(/^\/+/, "");
+          if (EXCLUDED_FILES.has(cleanHref.toLowerCase())) continue;
+          deduped.set(cleanHref.toLowerCase(), {
+            id: item.id || cleanHref.replace(/\.html?$/i, ""),
+            name: item.name || humanizeSlug(cleanHref.replace(/\.html?$/i, "")),
+            description: item.description || "Open tool in browser.",
+            href: cleanHref,
+            category: item.category || "Utilities",
+            runtime: item.runtime || "Browser",
+            icon: item.icon || ""
+          });
+        }
+
+        allTools = Array.from(deduped.values()).sort((a, b) => a.name.localeCompare(b.name));
+        syncDotEl.classList.toggle("static", !isLiveServer);
+        syncStatusTextEl.textContent = isLiveServer
+          ? `Live folder (${allTools.length})`
+          : `${allTools.length} tool${allTools.length === 1 ? "" : "s"}`;
+        footerSourceInfoEl.textContent = sourceLabel;
+
+        renderCategoryChips();
+        renderTools();
+      }
+
+      // Return tools matching the currently selected category chip and search query
+      function getFilteredTools() {
+        const q = searchQuery.trim().toLowerCase();
+        return allTools.filter((tool) => {
+          const categoryMatch = activeCategory === "All" || tool.category === activeCategory;
+          if (!categoryMatch) return false;
+          if (!q) return true;
+          const haystack = `${tool.name} ${tool.description} ${tool.href} ${tool.category} ${tool.runtime}`.toLowerCase();
+          return haystack.includes(q);
+        });
+      }
+
+      // Build category filter tabs dynamically based on categories present in `allTools`
+      function renderCategoryChips() {
+        const counts = new Map();
+        for (const t of allTools) {
+          counts.set(t.category, (counts.get(t.category) || 0) + 1);
+        }
+        const categories = ["All", ...Array.from(counts.keys()).sort()];
+        if (!categories.includes(activeCategory)) {
+          activeCategory = "All";
+        }
+
+        categoryChipsEl.innerHTML = categories
+          .map((cat) => {
+            const count = cat === "All" ? allTools.length : counts.get(cat);
+            const isActive = cat === activeCategory;
+            return `<button type="button" role="tab" aria-selected="${isActive}" class="filter-chip${isActive ? " active" : ""}" data-category="${escapeHtml(cat)}">${escapeHtml(cat)} (${count})</button>`;
+          })
+          .join("");
+
+        categoryChipsEl.querySelectorAll(".filter-chip").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeCategory = btn.getAttribute("data-category") || "All";
+            renderCategoryChips();
+            renderTools();
+          });
+        });
+      }
+
+      // Render clickable `<a class="tool-card">` cards that redirect directly to each tool
+      function renderTools() {
+        const filtered = getFilteredTools();
+        resultsSummaryEl.textContent =
+          filtered.length === allTools.length
+            ? `Showing all ${allTools.length} tool${allTools.length === 1 ? "" : "s"}`
+            : `Showing ${filtered.length} of ${allTools.length} tools`;
+
+        // Handle zero-result search state or empty folder state
+        if (filtered.length === 0) {
+          toolsGrid.innerHTML = "";
+          emptyStateBox.classList.remove("hidden");
+          if (allTools.length === 0) {
+            emptyStateTitle.textContent = "No tools found in folder yet";
+            emptyStateDesc.textContent = "Drop any .html tool file into the MinorTools folder and click Refresh.";
+            resetFiltersBtn.classList.add("hidden");
+          } else {
+            emptyStateTitle.textContent = "No matching tools";
+            emptyStateDesc.textContent = `Nothing matched "${searchQuery}". Try another keyword or reset your filters.`;
+            resetFiltersBtn.classList.remove("hidden");
+          }
+          return;
+        }
+
+        emptyStateBox.classList.add("hidden");
+
+        // Render each tool card with direct redirection (`href`) + secondary new-tab button
+        toolsGrid.innerHTML = filtered
+          .map((tool) => {
+            const targetHref = normalizeHref(tool.href);
+            const isFullStack = tool.runtime.toLowerCase().includes("python") || tool.runtime.toLowerCase().includes("api");
+            const iconMarkup = tool.icon
+              ? `<img src="${escapeHtml(tool.icon)}" alt="" loading="lazy" />`
+              : `<span class="tool-monogram">${escapeHtml(buildMonogram(tool.name))}</span>`;
+
+            return `
+              <div class="tool-card-wrap">
+                <a class="tool-card" href="${escapeHtml(targetHref)}" data-tool-id="${escapeHtml(tool.id)}">
+                  <div class="card-top">
+                    <div class="tool-icon" aria-hidden="true">${iconMarkup}</div>
+                    <div class="card-heading">
+                      <h2 class="tool-name">${escapeHtml(tool.name)}</h2>
+                      <p class="tool-desc">${escapeHtml(tool.description)}</p>
+                    </div>
+                  </div>
+                  <div class="card-bottom">
+                    <div class="card-badges">
+                      <span class="badge${isFullStack ? " badge-runtime-fullstack" : ""}">${escapeHtml(tool.runtime)}</span>
+                      <span class="tool-path">${escapeHtml(tool.href)}</span>
+                    </div>
+                    <span class="launch-cta">
+                      <span>Open</span>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                      </svg>
+                    </span>
+                  </div>
+                </a>
+                <a
+                  class="new-tab-btn"
+                  href="${escapeHtml(targetHref)}"
+                  target="_blank"
+                  rel="noopener"
+                  title="Open ${escapeHtml(tool.name)} in a new tab"
+                  aria-label="Open ${escapeHtml(tool.name)} in a new tab"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                    <polyline points="15 3 21 3 21 9" />
+                    <line x1="10" x2="21" y1="14" y2="3" />
+                  </svg>
+                </a>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      // --- Multi-Environment Auto-Discovery ---
+
+      // Layer 1: Query `/api/tools` when served by `server.py` or `nonstop_song_finder.py`
+      async function discoverFromLiveServer() {
+        if (window.location.protocol === "file:") return false;
+        try {
+          const res = await fetch(`./api/tools?t=${Date.now()}`, { cache: "no-store" });
+          if (!res.ok) return false;
+          const data = await res.json();
+          if (data && Array.isArray(data.tools)) {
+            setTools(data.tools, "Auto-synced live from project folder", true);
+            return true;
+          }
+        } catch (_) {}
+        return false;
+      }
+
+      // Infer `<owner>/<repo>` automatically when hosted on `https://<owner>.github.io/<repo>/`
+      function detectGitHubRepoFromLocation() {
+        const host = window.location.hostname.toLowerCase();
+        if (host.endsWith(".github.io")) {
+          const owner = host.replace(/\.github\.io$/, "");
+          const segs = window.location.pathname.split("/").filter(Boolean);
+          if (owner && segs.length > 0) {
+            return `${owner}/${segs[0]}`;
+          }
+        }
+        return GITHUB_FALLBACK_REPO;
+      }
+
+      // Layer 2: When hosted statically on GitHub Pages without a Python backend,
+      // inspect the repository contents via GitHub API and parse each HTML tool live.
+      async function discoverFromGitHubPages() {
+        if (!window.location.hostname.toLowerCase().endsWith(".github.io")) {
+          return false;
+        }
+        try {
+          const repo = detectGitHubRepoFromLocation();
+          const res = await fetch(`https://api.github.com/repos/${repo}/contents/`);
+          if (!res.ok) return false;
+          const entries = await res.json();
+          if (!Array.isArray(entries)) return false;
+
+          const pyStems = new Set(
+            entries
+              .filter((e) => e.type === "file" && /\.py$/i.test(e.name))
+              .map((e) => e.name.replace(/\.py$/i, "").toLowerCase())
+          );
+
+          const htmlTargets = [];
+          for (const entry of entries) {
+            if (entry.name.startsWith(".") || entry.name.startsWith("_")) continue;
+            if (entry.type === "file" && /\.html?$/i.test(entry.name)) {
+              const lower = entry.name.toLowerCase();
+              if (!EXCLUDED_FILES.has(lower) && !lower.startsWith("google")) {
+                htmlTargets.push(entry.name);
+              }
+            } else if (entry.type === "dir" && !EXCLUDED_DIRS.has(entry.name.toLowerCase())) {
+              htmlTargets.push(`${entry.name}/index.html`);
+            }
+          }
+
+          const discovered = [];
+          await Promise.all(
+            htmlTargets.map(async (relPath) => {
+              try {
+                const pageRes = await fetch(`./${relPath}`, { cache: "no-cache" });
+                if (!pageRes.ok) return;
+                const htmlText = await pageRes.text();
+                const stem = relPath.split("/")[0].replace(/\.html?$/i, "").toLowerCase();
+                discovered.push(parseToolHtmlString(htmlText, relPath, pyStems.has(stem)));
+              } catch (_) {}
+            })
+          );
+
+          if (discovered.length > 0) {
+            setTools(discovered, `Auto-indexed from GitHub (${repo})`, false);
+            return true;
+          }
+        } catch (_) {}
+        return false;
+      }
+
+      // Master discovery coordinator: tries live server -> GitHub Pages -> offline manifest
+      async function refreshTools(animateButton = false) {
+        if (animateButton) rescanBtn.classList.add("spinning");
+        try {
+          const liveOk = await discoverFromLiveServer();
+          if (liveOk) return;
+
+          const ghOk = await discoverFromGitHubPages();
+          if (ghOk) return;
+
+          // Layer 3: Pre-generated `tools-manifest.js` + any locally scanned `file://` session tools
+          const manifestTools = Array.isArray(window.MINOR_TOOLS_MANIFEST) ? window.MINOR_TOOLS_MANIFEST : [];
+          let localScanned = [];
+          try {
+            localScanned = JSON.parse(sessionStorage.getItem("minortools_local_scan") || "[]");
+          } catch (_) {}
+
+          const merged = [...manifestTools, ...localScanned];
+          const label =
+            localScanned.length > 0
+              ? "Loaded from local folder scan"
+              : "Loaded from tools-manifest.js";
+          setTools(merged, label, false);
+        } finally {
+          if (animateButton) {
+            setTimeout(() => rescanBtn.classList.remove("spinning"), 260);
+          }
+        }
+      }
+
+      // --- Offline `file://` Local Directory Scanner ---
+      scanLocalFolderBtn.addEventListener("click", () => {
+        localFolderInput.value = "";
+        localFolderInput.click();
+      });
+
+      localFolderInput.addEventListener("change", async () => {
+        const files = Array.from(localFolderInput.files || []);
+        if (files.length === 0) return;
+
+        const pyStems = new Set();
+        const candidateHtmlFiles = [];
+
+        for (const file of files) {
+          const relRaw = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+          const parts = relRaw.split("/");
+          // Strip the outer selected directory name (e.g. "MinorTools/mp4-to-mp3.html" -> "mp4-to-mp3.html")
+          const rel = parts.length > 1 ? parts.slice(1).join("/") : parts[0];
+          const segs = rel.split("/");
+
+          if (segs.some((s) => s.startsWith(".") || s.startsWith("_") || EXCLUDED_DIRS.has(s.toLowerCase()))) {
+            continue;
+          }
+
+          if (segs.length === 1 && /\.py$/i.test(segs[0])) {
+            pyStems.add(segs[0].replace(/\.py$/i, "").toLowerCase());
+          } else if (segs.length === 1 && /\.html?$/i.test(segs[0])) {
+            if (!EXCLUDED_FILES.has(segs[0].toLowerCase()) && !segs[0].toLowerCase().startsWith("google")) {
+              candidateHtmlFiles.push({ file, rel });
+            }
+          } else if (segs.length === 2 && segs[1].toLowerCase() === "index.html") {
+            candidateHtmlFiles.push({ file, rel });
+          }
+        }
+
+        const scannedTools = [];
+        for (const item of candidateHtmlFiles) {
+          const text = await item.file.text();
+          const stem = item.rel.split("/")[0].replace(/\.html?$/i, "").toLowerCase();
+          scannedTools.push(parseToolHtmlString(text, item.rel, pyStems.has(stem)));
+        }
+
+        if (scannedTools.length > 0) {
+          sessionStorage.setItem("minortools_local_scan", JSON.stringify(scannedTools));
+          setTools(scannedTools, "Scanned directly from local folder", true);
+        }
+      });
+
+      // --- Instant Search & Keyboard Shortcuts ---
+
+      // Filter tools live on every keystroke
+      searchInput.addEventListener("input", () => {
+        searchQuery = searchInput.value;
+        renderTools();
+      });
+
+      // Press `Enter` in search box to redirect immediately to the top matching tool; `Esc` clears
+      searchInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          const matches = getFilteredTools();
+          if (matches.length > 0) {
+            window.location.href = normalizeHref(matches[0].href);
+          }
+        } else if (event.key === "Escape") {
+          searchInput.value = "";
+          searchQuery = "";
+          searchInput.blur();
+          renderTools();
+        }
+      });
+
+      // Global `/` or `Ctrl+K` / `Cmd+K` shortcut to focus the search input from anywhere
+      document.addEventListener("keydown", (event) => {
+        const tag = (document.activeElement?.tagName || "").toLowerCase();
+        const isTyping = tag === "input" || tag === "textarea" || document.activeElement?.isContentEditable;
+
+        if ((event.key === "/" && !isTyping) || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k")) {
+          event.preventDefault();
+          searchInput.focus();
+          searchInput.select();
+        }
+      });
+
+      resetFiltersBtn.addEventListener("click", () => {
+        searchQuery = "";
+        activeCategory = "All";
+        searchInput.value = "";
+        renderCategoryChips();
+        renderTools();
+      });
+
+      rescanBtn.addEventListener("click", () => refreshTools(true));
+
+      // Automatically re-check the project folder whenever the user switches back to this browser tab
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          discoverFromLiveServer();
+        }
+      });
+
+      // Render immediately from `tools-manifest.js`, then refresh against live folder / GitHub
+      if (Array.isArray(window.MINOR_TOOLS_MANIFEST) && window.MINOR_TOOLS_MANIFEST.length > 0) {
+        setTools(window.MINOR_TOOLS_MANIFEST, "Loaded from tools-manifest.js", false);
+      }
+      refreshTools(false);
+    })();
+  </script>
+</body>
+</html>

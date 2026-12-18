@@ -1,0 +1,4 @@
+# Ignore Python bytecode cache folders and OS metadata files
+__pycache__/
+*.py[cod]
+.DS_Store

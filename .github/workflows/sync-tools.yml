@@ -1,0 +1,46 @@
+# Automatically keeps `tools-manifest.js` updated whenever new HTML tools
+# are added, edited, or deleted on the `main` branch in GitHub.
+name: Sync Tools Manifest
+
+# Trigger only when HTML files or the discovery script change on `main`
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**.html"
+      - "**.htm"
+      - "server.py"
+
+# Grant write access so the workflow can commit an updated `tools-manifest.js`
+permissions:
+  contents: write
+
+jobs:
+  sync-manifest:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Pull the latest repository files
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Provide Python 3.12 (uses standard library only — no pip install needed)
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 3. Scan the repository folder and regenerate `tools-manifest.js`
+      - name: Regenerate tools-manifest.js
+        run: python3 server.py --sync
+
+      # 4. Commit and push `tools-manifest.js` only if tool entries actually changed
+      - name: Commit updated tools-manifest.js if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools-manifest.js
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: auto-sync tools-manifest.js [skip ci]"
+            git push
+          fi
