@@ -25,6 +25,8 @@ import json
 import mimetypes
 import os
 import re
+import sys
+import time
 import urllib.parse
 import webbrowser
 from html.parser import HTMLParser
@@ -39,6 +41,11 @@ from typing import Any, Dict, List, Optional
 
 # Base project folder where `index.html` and all tool files live
 ROOT_DIR = Path(__file__).resolve().parent
+
+# Include pre-packaged `./vendor` dependencies automatically on Cloud Run (`--no-build`)
+VENDOR_DIR = ROOT_DIR / "vendor"
+if VENDOR_DIR.is_dir() and str(VENDOR_DIR) not in sys.path:
+    sys.path.insert(0, str(VENDOR_DIR))
 
 # Pre-generated JavaScript manifest so `index.html` also works offline via `file://`
 MANIFEST_FILE = ROOT_DIR / "tools-manifest.js"
@@ -461,6 +468,37 @@ def run_stdlib_server(host: str, port: int) -> None:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, directory=str(ROOT_DIR), **kwargs)
 
+        def _send_cors_headers(self) -> None:
+            """Allow `file://` or hosted frontends to reach a local `127.0.0.1:8000` hardware agent."""
+            origin = self.headers.get("Origin") or "*"
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+        def do_OPTIONS(self) -> None:
+            self.send_response(204)
+            self._send_cors_headers()
+            self.end_headers()
+
+        def do_POST(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+
+            # Upload bandwidth probe endpoint for PC Diagnostics network speed test
+            if parsed.path == "/api/diagnostics/netprobe":
+                length = int(self.headers.get("Content-Length") or "0")
+                received = len(self.rfile.read(min(length, 8 * 1024 * 1024))) if length > 0 else 0
+                body = json.dumps({"ok": True, "receivedBytes": received, "ts": time.time()}).encode("utf-8")
+                self.send_response(200)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            self.send_error(404, "Endpoint not found")
+
         def do_GET(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
 
@@ -469,6 +507,7 @@ def run_stdlib_server(host: str, port: int) -> None:
                 tools = sync_manifest(ROOT_DIR)
                 body = json.dumps({"ok": True, "source": "live-server", "tools": tools}).encode("utf-8")
                 self.send_response(200)
+                self._send_cors_headers()
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(body)))
@@ -476,10 +515,45 @@ def run_stdlib_server(host: str, port: int) -> None:
                 self.wfile.write(body)
                 return
 
+            # Deep OS & hardware telemetry endpoint for `pc_diagnostics.html`
+            if parsed.path == "/api/diagnostics/hardware":
+                import pc_diagnostics
+
+                client_ip = self.client_address[0] if self.client_address else ""
+                is_local = client_ip in ("127.0.0.1", "::1", "localhost") and not os.environ.get("K_SERVICE")
+                snapshot = pc_diagnostics.collect_full_hardware_snapshot()
+                snapshot["isLocalMachine"] = is_local
+                body = json.dumps(snapshot).encode("utf-8")
+                self.send_response(200)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            # Latency & download speed probe endpoint for `pc_diagnostics.html`
+            if parsed.path == "/api/diagnostics/netprobe":
+                import pc_diagnostics
+
+                qs = urllib.parse.parse_qs(parsed.query)
+                kb = int((qs.get("kb") or ["256"])[0])
+                payload = pc_diagnostics.generate_netprobe_bytes(kb)
+                self.send_response(200)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+
             # Basic health check endpoint
             if parsed.path == "/api/health":
                 body = json.dumps({"ok": True, "mode": "stdlib"}).encode("utf-8")
                 self.send_response(200)
+                self._send_cors_headers()
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()

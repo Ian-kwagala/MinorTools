@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PC &amp; Laptop Diagnostics — Full Hardware &amp; Physical Condition Suite</title>
+  <meta
+    name="description"
+    content="Test display, keyboard, trackpad, speakers, mic, webcam, CPU/GPU speed, network, battery health, and physical ports — then export a full diagnostic report."
+  />
+  <meta name="tool-category" content="System &amp; Hardware" />
+
+  <!-- Embedded SVG favicon (pulse monitor inside rounded emerald-dark badge) -->
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230b1120'/%3E%3Crect x='8' y='12' width='48' height='34' rx='6' fill='none' stroke='%2334d399' stroke-width='4'/%3E%3Cpath d='M16 29h9l4-8 6 16 4-8h9' fill='none' stroke='%2338bdf8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M24 52h16M32 46v6' stroke='%2334d399' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="./pc_diagnostics.css" />
+</head>
+<body>
+  <!-- =====================================================================
+       1. STICKY TOP HEADER BAR
+       Includes navigation back to MinorTools hub, telemetry mode pill,
+       Guided Wizard launcher, and shortcut to the Full Report view.
+       ===================================================================== -->
+  <header class="top-header">
+    <div class="top-header-inner">
+      <div class="header-left">
+        <a class="back-link" href="./index.html" id="backToHubLink" title="Return to MinorTools index">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          <span>All Tools</span>
+        </a>
+
+        <div class="brand-title">
+          <span class="brand-badge-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+            </svg>
+          </span>
+          <span>PC &amp; Laptop Diagnostics</span>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="mode-pill" id="telemetryModePill" title="Active hardware telemetry source">
+          <span class="mode-dot" id="telemetryModeDot"></span>
+          <span id="telemetryModeText">Detecting hardware...</span>
+        </div>
+
+        <button type="button" class="btn" id="startGuidedWizardBtn">
+          Start Guided Test
+        </button>
+
+        <button type="button" class="btn btn-primary" id="jumpToReportBtn">
+          <span>Full Report</span>
+          <span id="completionBadge">(0/12)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       2. MAIN DIAGNOSTIC WORKSPACE & STEPPER NAVIGATION
+       ===================================================================== -->
+  <main class="workspace-wrap">
+    <!-- Stepper Tabs Across All 7 Test Modules + Final Report -->
+    <nav class="stepper-bar" id="stepperNav" aria-label="Diagnostic modules">
+      <button type="button" class="step-tab active" data-target="sec-system">
+        <span class="step-status-dot" id="dot-system"></span>
+        <span>1. System &amp; Power</span>
+      </button>
+      <button type="button" class="step-tab" data-target="sec-display">
+        <span class="step-status-dot" id="dot-display"></span>
+        <span>2. Display</span>
+      </button>
+      <button type="button" class="step-tab" data-target="sec-input">
+        <span class="step-status-dot" id="dot-input"></span>
+        <span>3. Keyboard &amp; Mouse</span>
+      </button>
+      <button type="button" class="step-tab" data-target="sec-media">
+        <span class="step-status-dot" id="dot-media"></span>
+        <span>4. Sound &amp; Camera</span>
+      </button>
+      <button type="button" class="step-tab" data-target="sec-performance">
+        <span class="step-status-dot" id="dot-performance"></span>
+        <span>5. Performance</span>
+      </button>
+      <button type="button" class="step-tab" data-target="sec-network">
+        <span class="step-status-dot" id="dot-network"></span>
+        <span>6. Network</span>
+      </button>
+      <button type="button" class="step-tab" data-target="sec-physical">
+        <span class="step-status-dot" id="dot-physical"></span>
+        <span>7. Physical Check</span>
+      </button>
+      <button type="button" class="step-tab" data-target="sec-report">
+        <span class="step-status-dot" id="dot-report"></span>
+        <span>8. Full Report</span>
+      </button>
+    </nav>
+
+    <!-- ===================================================================
+         MODULE 1: SYSTEM, HARDWARE TELEMETRY & POWER / CHARGER TEST
+         =================================================================== -->
+    <section class="module-section active" id="sec-system">
+      <div class="module-header">
+        <div>
+          <h1>System, Hardware &amp; Power</h1>
+          <p>
+            Automatic inspection of processor, memory, graphics, storage, and battery health,
+            paired with an interactive AC charger check.
+          </p>
+        </div>
+        <button type="button" class="btn" id="rescanHardwareBtn">Refresh Hardware</button>
+      </div>
+
+      <!-- Detected Hardware Specifications Grid -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>Detected Hardware Specifications</span>
+          <span id="hardwareSourceNote" style="font-size:0.78rem;color:var(--text-muted);font-weight:500;">Scanning...</span>
+        </div>
+        <div class="spec-grid" id="systemSpecGrid"></div>
+      </div>
+
+      <!-- User Prompt: Power & Charger Task -->
+      <div class="user-prompt-box">
+        <div class="prompt-eyebrow">User Task Required &mdash; Power &amp; Battery</div>
+        <div class="prompt-task-title">Plug in your AC charger and verify charging stability</div>
+        <p class="prompt-task-desc">
+          If testing a laptop, connect the charger now (and gently wiggle the plug lightly) to confirm
+          charging activates immediately without disconnecting. Live power state:
+          <strong id="liveBatteryStatusLabel" style="color:var(--text-primary);">Checking...</strong>
+        </p>
+
+        <div class="verdict-group" data-check-key="power">
+          <button type="button" class="verdict-btn" data-verdict="pass">Pass &mdash; Charges Cleanly</button>
+          <button type="button" class="verdict-btn" data-verdict="warn">Warning &mdash; Weak Battery / Loose Plug</button>
+          <button type="button" class="verdict-btn" data-verdict="fail">Fail &mdash; Not Charging / Dead Battery</button>
+          <button type="button" class="verdict-btn" data-verdict="na">N/A &mdash; Desktop PC (AC Only)</button>
+        </div>
+        <input
+          type="text"
+          class="note-input"
+          data-note-key="power"
+          placeholder="Optional note (e.g., Original 65W USB-C charger works, battery holds charge well)..."
+        />
+      </div>
+
+      <div class="module-nav-footer">
+        <span style="font-size:0.83rem;color:var(--text-muted);">Step 1 of 7</span>
+        <button type="button" class="btn btn-primary" data-goto="sec-display">Next: Display Test &rarr;</button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 2: DISPLAY, REFRESH RATE & DEAD-PIXEL / COLOR UNIFORMITY
+         =================================================================== -->
+    <section class="module-section" id="sec-display">
+      <div class="module-header">
+        <div>
+          <h2>Display &amp; Screen Quality</h2>
+          <p>
+            Verify display resolution, live refresh rate (Hz), dead or stuck pixels, brightness
+            uniformity, and backlight bleed.
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary" id="startPixelTestBtn">
+          Launch Fullscreen Pixel Test
+        </button>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>Measured Display Telemetry</span>
+          <button type="button" class="btn" id="remeasureHzBtn" style="padding:5px 10px;font-size:0.77rem;">Re-measure Hz</button>
+        </div>
+        <div class="spec-grid" id="displaySpecGrid"></div>
+
+        <!-- Direct Color Slide Launchers -->
+        <div class="color-swatch-row">
+          <button type="button" class="swatch-chip" data-slide-idx="0">
+            <span class="swatch-dot" style="background:#000000;"></span><span>Pure Black (Bleed)</span>
+          </button>
+          <button type="button" class="swatch-chip" data-slide-idx="1">
+            <span class="swatch-dot" style="background:#ffffff;"></span><span>Pure White (Dead Pixels)</span>
+          </button>
+          <button type="button" class="swatch-chip" data-slide-idx="2">
+            <span class="swatch-dot" style="background:#ef4444;"></span><span>Red Subpixels</span>
+          </button>
+          <button type="button" class="swatch-chip" data-slide-idx="3">
+            <span class="swatch-dot" style="background:#22c55e;"></span><span>Green Subpixels</span>
+          </button>
+          <button type="button" class="swatch-chip" data-slide-idx="4">
+            <span class="swatch-dot" style="background:#3b82f6;"></span><span>Blue Subpixels</span>
+          </button>
+          <button type="button" class="swatch-chip" data-slide-idx="5">
+            <span class="swatch-dot" style="background:linear-gradient(90deg,#111,#eee);"></span><span>Gradient &amp; Grid</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="user-prompt-box">
+        <div class="prompt-eyebrow">User Task Required &mdash; Visual Screen Inspection</div>
+        <div class="prompt-task-title">Cycle through all 6 fullscreen test slides and inspect the panel</div>
+        <p class="prompt-task-desc">
+          Click <strong>Launch Fullscreen Pixel Test</strong> above (press <code>Space</code> or click to cycle
+          colors, <code>Esc</code> to exit). Look closely for bright stuck dots on black, dark dead pixels on white,
+          white pressure spots, or screen flickering.
+        </p>
+
+        <div class="verdict-group" data-check-key="display">
+          <button type="button" class="verdict-btn" data-verdict="pass">Pass &mdash; Crisp &amp; Uniform</button>
+          <button type="button" class="verdict-btn" data-verdict="warn">Warning &mdash; Minor Spot / Light Bleed</button>
+          <button type="button" class="verdict-btn" data-verdict="fail">Fail &mdash; Dead Pixels / Flicker / Lines</button>
+        </div>
+        <input
+          type="text"
+          class="note-input"
+          data-note-key="display"
+          placeholder="Optional note (e.g., Clean IPS panel, zero dead pixels, smooth 60Hz/120Hz)..."
+        />
+      </div>
+
+      <div class="module-nav-footer">
+        <button type="button" class="btn" data-goto="sec-system">&larr; Previous</button>
+        <button type="button" class="btn btn-primary" data-goto="sec-input">Next: Keyboard &amp; Mouse &rarr;</button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 3: KEYBOARD KEY-MAP, ROLLOVER & MOUSE / TRACKPAD TESTER
+         =================================================================== -->
+    <section class="module-section" id="sec-input">
+      <div class="module-header">
+        <div>
+          <h2>Keyboard, Trackpad &amp; Mouse</h2>
+          <p>
+            Press every key on the keyboard to verify response and detect key-chatter (double-firing),
+            then test clicks, scrolling, and cursor tracking inside the pad below.
+          </p>
+        </div>
+        <button type="button" class="btn" id="resetKeyboardBtn">Reset Key Map</button>
+      </div>
+
+      <!-- Interactive Keyboard Layout -->
+      <div class="panel-card">
+        <div class="kb-stats-bar">
+          <span>Keys Tested: <b id="kbTestedCount">0</b></span>
+          <span>Last Key: <b id="kbLastKey">None</b></span>
+          <span>Peak Rollover (Simultaneous): <b id="kbPeakRollover">0</b></span>
+          <span>Key Chatter Alerts: <b id="kbChatterCount">0</b></span>
+        </div>
+        <div class="kb-board" id="keyboardMapContainer" aria-label="Interactive keyboard map"></div>
+      </div>
+
+      <!-- Interactive Trackpad / Mouse Canvas & Click/Scroll Detectors -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>Trackpad &amp; Mouse Test Zone</span>
+          <button type="button" class="btn" id="clearTrackpadCanvasBtn" style="padding:5px 10px;font-size:0.77rem;">Clear Trail</button>
+        </div>
+        <div class="mouse-grid">
+          <div class="trackpad-canvas-wrap" id="trackpadZone">
+            <canvas id="trackpadCanvas"></canvas>
+            <div class="trackpad-hint" id="trackpadHintText">
+              Move cursor smoothly across all corners here, Left-click, Right-click, Middle-click, and Scroll Up/Down
+            </div>
+          </div>
+
+          <div class="mouse-Pill-list">
+            <div class="mouse-indicator" id="indLeftClick"><span>Left Click</span><b>Pending</b></div>
+            <div class="mouse-indicator" id="indRightClick"><span>Right Click</span><b>Pending</b></div>
+            <div class="mouse-indicator" id="indMiddleClick"><span>Middle Click</span><b>Pending</b></div>
+            <div class="mouse-indicator" id="indScrollUp"><span>Scroll Up</span><b>Pending</b></div>
+            <div class="mouse-indicator" id="indScrollDown"><span>Scroll Down</span><b>Pending</b></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Separate Verdicts for Keyboard and Pointing Device -->
+      <div class="user-prompt-box">
+        <div class="prompt-eyebrow">User Task Required &mdash; Input Verification</div>
+        <div class="prompt-task-title">1. Keyboard Condition</div>
+        <p class="prompt-task-desc">
+          Sweep across every row of keys above. Confirm no keys feel mushy, stuck, unresponsive, or trigger amber chatter warnings.
+        </p>
+        <div class="verdict-group" data-check-key="keyboard">
+          <button type="button" class="verdict-btn" data-verdict="pass">Pass &mdash; All Keys Responsive</button>
+          <button type="button" class="verdict-btn" data-verdict="warn">Warning &mdash; Stiff Key / Chatter</button>
+          <button type="button" class="verdict-btn" data-verdict="fail">Fail &mdash; Dead or Missing Keys</button>
+        </div>
+        <input
+          type="text"
+          class="note-input"
+          data-note-key="keyboard"
+          placeholder="Optional keyboard note..."
+        />
+
+        <div class="prompt-task-title" style="margin-top:18px;">2. Trackpad / Mouse Condition</div>
+        <p class="prompt-task-desc">
+          Draw slow diagonal lines across the pad and test physical clicks &amp; two-finger scrolling.
+        </p>
+        <div class="verdict-group" data-check-key="pointing">
+          <button type="button" class="verdict-btn" data-verdict="pass">Pass &mdash; Smooth Tracking &amp; Clicks</button>
+          <button type="button" class="verdict-btn" data-verdict="warn">Warning &mdash; Rattly Click / Erratic Jump</button>
+          <button type="button" class="verdict-btn" data-verdict="fail">Fail &mdash; Broken Click or Dead Trackpad</button>
+        </div>
+        <input
+          type="text"
+          class="note-input"
+          data-note-key="pointing"
+          placeholder="Optional trackpad/mouse note..."
+        />
+      </div>
+
+      <div class="module-nav-footer">
+        <button type="button" class="btn" data-goto="sec-display">&larr; Previous</button>
+        <button type="button" class="btn btn-primary" data-goto="sec-media">Next: Sound &amp; Camera &rarr;</button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 4: STEREO SPEAKERS, MICROPHONE PLAYBACK & WEBCAM
+         =================================================================== -->
+    <section class="module-section" id="sec-media">
+      <div class="module-header">
+        <div>
+          <h2>Sound, Microphone &amp; Webcam</h2>
+          <p>
+            Test left and right stereo speaker channels, check for speaker distortion across frequencies,
+            record and play back your microphone, and verify webcam clarity.
+          </p>
+        </div>
+      </div>
+
+      <!-- Stereo Speaker & Frequency Test Panel -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>1. Stereo Speakers &amp; Frequency Sweep</span>
+          <span id="speakerActionStatus" style="font-size:0.8rem;color:var(--info);">Ready</span>
+        </div>
+        <p style="font-size:0.87rem;color:var(--text-secondary);margin-bottom:14px;">
+          Unmute your computer and set volume around 50&ndash;70%. Click each button below and listen carefully for channel separation and buzzing/distortion.
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+          <button type="button" class="btn btn-info" id="playLeftSpeakerBtn">&#9664; Play Left Speaker</button>
+          <button type="button" class="btn btn-info" id="playRightSpeakerBtn">Play Right Speaker &#9654;</button>
+          <button type="button" class="btn btn-info" id="playSweepSpeakerBtn">&#9835; Bass-to-Treble Sweep (80Hz&ndash;6kHz)</button>
+          <button type="button" class="btn" id="stopSpeakerBtn">Stop Tone</button>
+        </div>
+
+        <div class="verdict-group" data-check-key="speakers">
+          <button type="button" class="verdict-btn" data-verdict="pass">Pass &mdash; Clear Left &amp; Right Audio</button>
+          <button type="button" class="verdict-btn" data-verdict="warn">Warning &mdash; Quiet / Slight Rattle</button>
+          <button type="button" class="verdict-btn" data-verdict="fail">Fail &mdash; No Sound / Blown Speaker</button>
+          <button type="button" class="verdict-btn" data-verdict="na">N/A &mdash; No Speakers</button>
+        </div>
+        <input type="text" class="note-input" data-note-key="speakers" placeholder="Optional speaker audio note..." />
+      </div>
+
+      <!-- Microphone & Webcam Side-by-Side -->
+      <div class="media-two-col">
+        <!-- Microphone Test Card -->
+        <div class="panel-card">
+          <div class="panel-title">
+            <span>2. Microphone Voice Check</span>
+            <span id="micPeakBadge" style="font-size:0.78rem;color:var(--text-muted);">Idle</span>
+          </div>
+          <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:12px;">
+            Click below and speak normally for 3 seconds. Your clip will play back automatically so you can hear clarity and background noise.
+          </p>
+          <button type="button" class="btn btn-primary" id="startMicTestBtn">Record 3-Second Mic Test</button>
+          <div class="meter-track" title="Live microphone input level">
+            <div class="meter-fill" id="micLevelBar"></div>
+          </div>
+          <audio id="micPlaybackAudio" controls class="hidden" style="width:100%;margin-bottom:14px;height:38px;"></audio>
+
+          <div class="verdict-group" data-check-key="microphone" style="margin-top:8px;">
+            <button type="button" class="verdict-btn" data-verdict="pass">Pass &mdash; Clear Voice</button>
+            <button type="button" class="verdict-btn" data-verdict="warn">Warning &mdash; Static / Low Gain</button>
+            <button type="button" class="verdict-btn" data-verdict="fail">Fail &mdash; Mic Dead</button>
+            <button type="button" class="verdict-btn" data-verdict="na">N/A</button>
+          </div>
+          <input type="text" class="note-input" data-note-key="microphone" placeholder="Optional microphone note..." />
+        </div>
+
+        <!-- Webcam Test Card -->
+        <div class="panel-card">
+          <div class="panel-title">
+            <span>3. Webcam Live Check</span>
+            <span id="webcamInfoBadge" style="font-size:0.78rem;color:var(--text-muted);">Off</span>
+          </div>
+          <div class="webcam-frame" id="webcamContainer">
+            <span id="webcamPlaceholder">Camera is off &mdash; click Preview Camera below</span>
+            <video id="webcamVideo" autoplay playsinline muted class="hidden"></video>
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:14px;">
+            <button type="button" class="btn btn-info" id="startWebcamBtn">Preview Camera</button>
+            <button type="button" class="btn hidden" id="stopWebcamBtn">Stop Camera</button>
+          </div>
+
+          <div class="verdict-group" data-check-key="webcam">
+            <button type="button" class="verdict-btn" data-verdict="pass">Pass &mdash; Clear Video</button>
+            <button type="button" class="verdict-btn" data-verdict="warn">Warning &mdash; Blurry / Foggy</button>
+            <button type="button" class="verdict-btn" data-verdict="fail">Fail &mdash; Not Detected</button>
+            <button type="button" class="verdict-btn" data-verdict="na">N/A &mdash; No Webcam</button>
+          </div>
+          <input type="text" class="note-input" data-note-key="webcam" placeholder="Optional camera note..." />
+        </div>
+      </div>
+
+      <div class="module-nav-footer">
+        <button type="button" class="btn" data-goto="sec-input">&larr; Previous</button>
+        <button type="button" class="btn btn-primary" data-goto="sec-performance">Next: Performance Benchmark &rarr;</button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 5: CPU, MEMORY & GPU PERFORMANCE BENCHMARK
+         =================================================================== -->
+    <section class="module-section" id="sec-performance">
+      <div class="module-header">
+        <div>
+          <h2>CPU, Memory &amp; GPU Benchmark</h2>
+          <p>
+            Stress-test single-core speed, parallel multi-core Web Worker scaling, RAM throughput,
+            and WebGL graphics rendering stability.
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary" id="runBenchmarkBtn">Run Performance Benchmark</button>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-title">
+          <span id="benchStatusLabel">Click "Run Performance Benchmark" to test system speed (~4 seconds)</span>
+          <span id="benchTierBadge" class="status-pill pending">Not Run</span>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill info" id="benchProgressBar"></div>
+        </div>
+
+        <div class="score-cards-grid">
+          <div class="score-box">
+            <div class="spec-label">CPU Single-Core</div>
+            <div class="score-num" id="scoreSingleCpu">&mdash;</div>
+            <div class="spec-sub" id="subSingleCpu">Integer &amp; FP ops/sec</div>
+          </div>
+          <div class="score-box">
+            <div class="spec-label">CPU Multi-Core</div>
+            <div class="score-num" id="scoreMultiCpu">&mdash;</div>
+            <div class="spec-sub" id="subMultiCpu">Parallel worker scaling</div>
+          </div>
+          <div class="score-box">
+            <div class="spec-label">Memory Bandwidth</div>
+            <div class="score-num" id="scoreMemory">&mdash;</div>
+            <div class="spec-sub" id="subMemory">TypedArray read/write</div>
+          </div>
+          <div class="score-box">
+            <div class="spec-label">GPU WebGL Render</div>
+            <div class="score-num" id="scoreGpu">&mdash;</div>
+            <div class="spec-sub" id="subGpu">Shader frame stability</div>
+          </div>
+        </div>
+
+        <canvas id="gpuBenchCanvas" class="gpu-canvas-preview" width="640" height="110"></canvas>
+      </div>
+
+      <div class="user-prompt-box">
+        <div class="prompt-eyebrow">Performance Verdict</div>
+        <div class="prompt-task-title">Confirm system responsiveness under load</div>
+        <p class="prompt-task-desc">
+          Running the benchmark sets this status automatically, or you can adjust it if you noticed screen freezes, coil whine, or thermal throttling.
+        </p>
+        <div class="verdict-group" data-check-key="performance">
+          <button type="button" class="verdict-btn" data-verdict="pass">Pass &mdash; Smooth &amp; Responsive</button>
+          <button type="button" class="verdict-btn" data-verdict="warn">Warning &mdash; Sluggish / Throttling</button>
+          <button type="button" class="verdict-btn" data-verdict="fail">Fail &mdash; Freezes or Crashes Under Load</button>
+        </div>
+        <input type="text" class="note-input" data-note-key="performance" placeholder="Optional performance note..." />
+      </div>
+
+      <div class="module-nav-footer">
+        <button type="button" class="btn" data-goto="sec-media">&larr; Previous</button>
+        <button type="button" class="btn btn-primary" data-goto="sec-network">Next: Network Test &rarr;</button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 6: NETWORK CONNECTIVITY, LATENCY, JITTER & SPEED TEST
+         =================================================================== -->
+    <section class="module-section" id="sec-network">
+      <div class="module-header">
+        <div>
+          <h2>Network &amp; Wi-Fi Stability</h2>
+          <p>
+            Test active network adapter connectivity, multi-sample ping latency, packet jitter,
+            and transfer throughput.
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary" id="runNetworkTestBtn">Run Network Test</button>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-title">
+          <span id="netStatusLabel">Ready to test network connection</span>
+          <span id="netOnlinePill" class="status-pill pending">Checking</span>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill info" id="netProgressBar"></div>
+        </div>
+
+        <div class="score-cards-grid">
+          <div class="score-box">
+            <div class="spec-label">Average Latency</div>
+            <div class="score-num" id="netLatencyVal">&mdash;</div>
+            <div class="spec-sub" id="netLatencySub">Round-trip ping (ms)</div>
+          </div>
+          <div class="score-box">
+            <div class="spec-label">Jitter Stability</div>
+            <div class="score-num" id="netJitterVal">&mdash;</div>
+            <div class="spec-sub" id="netJitterSub">Ping variation (ms)</div>
+          </div>
+          <div class="score-box">
+            <div class="spec-label">Download Throughput</div>
+            <div class="score-num" id="netDownVal">&mdash;</div>
+            <div class="spec-sub" id="netDownSub">Measured link speed</div>
+          </div>
+          <div class="score-box">
+            <div class="spec-label">Upload / Link Info</div>
+            <div class="score-num" id="netUpVal">&mdash;</div>
+            <div class="spec-sub" id="netUpSub">Adapter &amp; browser hints</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="user-prompt-box">
+        <div class="prompt-eyebrow">Network Verdict</div>
+        <div class="prompt-task-title">Verify Wi-Fi / Ethernet stability</div>
+        <p class="prompt-task-desc">
+          Automatically graded when the network test completes. On laptops, verify Wi-Fi signal strength doesn't drop unexpectedly when moving slightly away from the router.
+        </p>
+        <div class="verdict-group" data-check-key="network">
+          <button type="button" class="verdict-btn" data-verdict="pass">Pass &mdash; Stable Connection</button>
+          <button type="button" class="verdict-btn" data-verdict="warn">Warning &mdash; Weak Wi-Fi / High Jitter</button>
+          <button type="button" class="verdict-btn" data-verdict="fail">Fail &mdash; Adapter Drops / Offline</button>
+        </div>
+        <input type="text" class="note-input" data-note-key="network" placeholder="Optional Wi-Fi / Ethernet / Bluetooth note..." />
+      </div>
+
+      <div class="module-nav-footer">
+        <button type="button" class="btn" data-goto="sec-performance">&larr; Previous</button>
+        <button type="button" class="btn btn-primary" data-goto="sec-physical">Next: Physical Inspection &rarr;</button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 7: GUIDED PHYSICAL CHASSIS, PORTS & COOLING INSPECTION
+         =================================================================== -->
+    <section class="module-section" id="sec-physical">
+      <div class="module-header">
+        <div>
+          <h2>Guided Physical &amp; Ports Inspection</h2>
+          <p>
+            Follow each hands-on prompt below to inspect physical parts that require human verification
+            (chassis, hinges, USB/HDMI ports, cooling fans, and biometrics).
+          </p>
+        </div>
+      </div>
+
+      <!-- Optional Device & Inspector Tagging (Appears on the Final Report Header) -->
+      <div class="panel-card">
+        <div class="panel-title"><span>Device Identification (Included in Report)</span></div>
+        <div class="spec-grid">
+          <div>
+            <label class="spec-label" for="deviceModelInput">Computer / Laptop Model</label>
+            <input type="text" id="deviceModelInput" class="note-input" style="margin-top:4px;" placeholder="e.g., ThinkPad T14 Gen 3 / HP EliteBook 840" />
+          </div>
+          <div>
+            <label class="spec-label" for="deviceSerialInput">Serial Number / Asset Tag</label>
+            <input type="text" id="deviceSerialInput" class="note-input" style="margin-top:4px;" placeholder="Optional serial or asset ID" />
+          </div>
+          <div>
+            <label class="spec-label" for="inspectorNameInput">Tested By (Inspector / Buyer)</label>
+            <input type="text" id="inspectorNameInput" class="note-input" style="margin-top:4px;" placeholder="Optional name" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Step-by-Step Physical Tasks -->
+      <div class="panel-card">
+        <div class="panel-title"><span>Hands-On Physical Tasks</span></div>
+        <div class="checklist-stack">
+          <!-- Physical 1: Chassis & Hinges -->
+          <div class="physical-item">
+            <div class="physical-item-info">
+              <h3>1. Chassis, Frame, Screws &amp; Lid Hinges</h3>
+              <p>Task: Open and close the laptop lid gently. Check corners for drop dents, missing bottom screws, screen wobble, or stiff hinges.</p>
+            </div>
+            <div class="verdict-group" data-check-key="chassis">
+              <button type="button" class="verdict-btn" data-verdict="pass">Pass</button>
+              <button type="button" class="verdict-btn" data-verdict="warn">Minor Scratches</button>
+              <button type="button" class="verdict-btn" data-verdict="fail">Cracked / Loose Hinge</button>
+              <button type="button" class="verdict-btn" data-verdict="na">N/A</button>
+            </div>
+          </div>
+
+          <!-- Physical 2: USB /HDMI / Audio Ports -->
+          <div class="physical-item">
+            <div class="physical-item-info">
+              <h3>2. USB-A, USB-C, HDMI, SD &amp; Headphone Ports</h3>
+              <p>Task: Plug a flash drive, cable, or headphones into each physical port to verify tight mechanical grip and instant detection.</p>
+            </div>
+            <div class="verdict-group" data-check-key="ports">
+              <button type="button" class="verdict-btn" data-verdict="pass">All Ports Work</button>
+              <button type="button" class="verdict-btn" data-verdict="warn">Loose / Partial</button>
+              <button type="button" class="verdict-btn" data-verdict="fail">Dead Port(s)</button>
+              <button type="button" class="verdict-btn" data-verdict="na">Untested</button>
+            </div>
+          </div>
+
+          <!-- Physical 3: Cooling Fan & Thermals -->
+          <div class="physical-item">
+            <div class="physical-item-info">
+              <h3>3. Cooling Fan Noise &amp; Exhaust Heat</h3>
+              <p>Task: Listen closely near the exhaust vents and feel the underside for excessive heat, blocked airflow, or grinding fan bearings.</p>
+            </div>
+            <div class="verdict-group" data-check-key="cooling">
+              <button type="button" class="verdict-btn" data-verdict="pass">Quiet &amp; Cool</button>
+              <button type="button" class="verdict-btn" data-verdict="warn">Loud / Runs Warm</button>
+              <button type="button" class="verdict-btn" data-verdict="fail">Overheating / Rattling</button>
+              <button type="button" class="verdict-btn" data-verdict="na">Fanless</button>
+            </div>
+          </div>
+        </div>
+
+        <input
+          type="text"
+          id="generalPhysicalNotes"
+          class="note-input"
+          style="margin-top:16px;"
+          placeholder="Overall physical notes (e.g., Keyboard backlight works, fingerprint reader tested, clean chassis)..."
+        />
+      </div>
+
+      <div class="module-nav-footer">
+        <button type="button" class="btn" data-goto="sec-network">&larr; Previous</button>
+        <button type="button" class="btn btn-primary" data-goto="sec-report">Generate &amp; View Full Report &rarr;</button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 8: IN-TOOL FULL DIAGNOSTIC REPORT & MULTI-FORMAT EXPORTS
+         =================================================================== -->
+    <section class="module-section" id="sec-report">
+      <div class="module-header no-print">
+        <div>
+          <h2>Full Computer Diagnostic Report</h2>
+          <p>
+            Complete summary of hardware specifications, benchmark performance, network health,
+            and interactive physical test results.
+          </p>
+        </div>
+      </div>
+
+      <!-- Export Action Bar (Print/PDF, Copy Summary, Download TXT, Download JSON) -->
+      <div class="report-action-bar no-print">
+        <button type="button" class="btn btn-primary" id="printPdfReportBtn">
+          Print / Save as PDF
+        </button>
+        <button type="button" class="btn btn-info" id="copySummaryReportBtn">
+          Copy Summary
+        </button>
+        <button type="button" class="btn" id="downloadTxtReportBtn">
+          Download TXT Report
+        </button>
+        <button type="button" class="btn" id="downloadJsonReportBtn">
+          Download JSON Report
+        </button>
+      </div>
+
+      <!-- Overall Score & Condition Hero Card -->
+      <div class="report-hero">
+        <div class="score-circle" id="reportScoreCircle">
+          <span class="score-circle-val" id="reportScoreVal">&mdash;</span>
+          <span class="score-circle-sub">Score</span>
+        </div>
+
+        <div class="report-hero-main">
+          <div class="report-grade-title" id="reportGradeTitle">Inspection In Progress</div>
+          <div class="report-meta-line" id="reportDeviceMetaLine">Device: Unspecified Computer</div>
+          <div class="report-meta-line" id="reportTimestampLine">Generated: &mdash;</div>
+        </div>
+
+        <div class="report-counters">
+          <div class="counter-pill"><b id="cntPass" style="color:var(--pass);">0</b><span>Passed</span></div>
+          <div class="counter-pill"><b id="cntWarn" style="color:var(--warn);">0</b><span>Warnings</span></div>
+          <div class="counter-pill"><b id="cntFail" style="color:var(--fail);">0</b><span>Failed</span></div>
+          <div class="counter-pill"><b id="cntPending" style="color:var(--text-muted);">10</b><span>Remaining</span></div>
+        </div>
+      </div>
+
+      <!-- Automated Recommendations & Diagnostic Findings -->
+      <div class="panel-card">
+        <div class="panel-title"><span>Diagnostic Findings &amp; Recommendations</span></div>
+        <ul class="recommendations-list" id="reportRecommendationsList"></ul>
+      </div>
+
+      <!-- Hardware & Benchmark Summary inside Report -->
+      <div class="panel-card">
+        <div class="panel-title"><span>System &amp; Performance Profile</span></div>
+        <div class="spec-grid" id="reportSpecSummaryGrid"></div>
+      </div>
+
+      <!-- Component-by-Component Verdict Breakdown Table -->
+      <div class="panel-card">
+        <div class="panel-title"><span>Detailed Test Breakdown</span></div>
+        <div style="overflow-x:auto;">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>Subsystem</th>
+                <th>Status</th>
+                <th>Measured Telemetry</th>
+                <th>Inspector Notes</th>
+              </tr>
+            </thead>
+            <tbody id="reportBreakdownTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="module-nav-footer no-print">
+        <button type="button" class="btn" data-goto="sec-physical">&larr; Back to Physical Check</button>
+        <button type="button" class="btn" data-goto="sec-system">Review Tests from Step 1</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Fullscreen Display Dead-Pixel & Color Overlay (Hidden until triggered) -->
+  <div class="pixel-overlay hidden" id="pixelTestOverlay">
+    <div class="pixel-hud" id="pixelOverlayHud">
+      Slide 1/6 &mdash; Pure Black: Check for bright stuck pixels &amp; edge bleed (Click or Space for next, Esc to exit)
+    </div>
+  </div>
+
+  <!-- Copy / Export Feedback Toast -->
+  <div class="toast-banner hidden" id="toastBanner">Copied to clipboard!</div>
+
+  <script src="./pc_diagnostics.js"></script>
+</body>
+</html>

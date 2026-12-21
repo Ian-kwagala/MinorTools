@@ -19,5 +19,14 @@ window.MINOR_TOOLS_MANIFEST = [
     "category": "Audio & Media",
     "runtime": "Python + Web",
     "icon": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2334d399'/%3E%3Cpath d='M42 18v21.5a6.5 6.5 0 1 1-4-6V24l-12 3v16.5a6.5 6.5 0 1 1-4-6V22l20-4z' fill='%23062118'/%3E%3C/svg%3E"
+  },
+  {
+    "id": "pc_diagnostics",
+    "name": "PC & Laptop Diagnostics",
+    "description": "Test display, keyboard, trackpad, speakers, mic, webcam, CPU/GPU speed, network, battery health, and physical ports — then export a full diagnostic report.",
+    "href": "pc_diagnostics.html",
+    "category": "System & Hardware",
+    "runtime": "Python + Web",
+    "icon": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230b1120'/%3E%3Crect x='8' y='12' width='48' height='34' rx='6' fill='none' stroke='%2334d399' stroke-width='4'/%3E%3Cpath d='M16 29h9l4-8 6 16 4-8h9' fill='none' stroke='%2338bdf8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M24 52h16M32 46v6' stroke='%2334d399' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"
   }
 ];

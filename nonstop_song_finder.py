@@ -689,6 +689,43 @@ async def list_project_tools():
     )
 
 
+@app.get("/api/diagnostics/hardware")
+async def diagnostics_hardware(request: Request):
+    """Return deep local OS & hardware telemetry for `pc_diagnostics.html`."""
+    from fastapi.responses import Response
+    import pc_diagnostics
+
+    client_host = (request.client.host if request.client else "") or ""
+    is_local = client_host in ("127.0.0.1", "::1", "localhost") and not os.environ.get("K_SERVICE")
+    snapshot = await asyncio.to_thread(pc_diagnostics.collect_full_hardware_snapshot)
+    snapshot["isLocalMachine"] = is_local
+    return JSONResponse(snapshot, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/diagnostics/netprobe")
+async def diagnostics_netprobe_download(kb: int = 256):
+    """Serve an uncached payload buffer for measuring network latency, jitter, and download Mbps."""
+    from fastapi.responses import Response
+    import pc_diagnostics
+
+    payload = pc_diagnostics.generate_netprobe_bytes(kb)
+    return Response(
+        content=payload,
+        media_type="application/octet-stream",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/diagnostics/netprobe")
+async def diagnostics_netprobe_upload(request: Request):
+    """Accept an upload probe buffer to measure client upload throughput."""
+    body = await request.body()
+    return JSONResponse(
+        {"ok": True, "receivedBytes": len(body), "ts": time.time()},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.get("/favicon.ico")
 async def favicon():
     """Serve the MinorTools SVG icon so browser tabs always show a crisp favicon."""

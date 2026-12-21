@@ -1,4 +1,8 @@
-# Ignore Python bytecode cache folders and OS metadata files
+# Ignore Python bytecode cache folders, vendored Cloud Run wheels, virtualenvs, and OS metadata files
 __pycache__/
 *.py[cod]
+vendor/
+.venv/
+venv/
+.env*
 .DS_Store
