@@ -861,6 +861,9 @@
     </div>
   </div>
 
+
+  <!-- The backend starts here -->
+
   <script>
     // Automatically talk to http://127.0.0.1:8000 when opened from disk (file://),
     // or use the same online website address when hosted on the web.
@@ -1063,7 +1066,7 @@
         pollJobStatus();
         pollTimer = setInterval(pollJobStatus, 1500);
       } catch (err) {
-        alert(err.message.includes("Failed to fetch") ? "Scanner is offline. Please start the backend server." : err.message);
+        alert(err.message.includes("Failed to fetch") ? "Scanner is offline. Double-click 'Start Nonstop Song Finder.bat' to start the backend, then reload." : err.message);
         initStatus();
         setBusy(false);
       }
