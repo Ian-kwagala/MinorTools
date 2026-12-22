@@ -1,4 +1,15 @@
 <!DOCTYPE html>
+<!--
+  =============================================================================
+  MP4 to MP3 Converter (`mp4-to-mp3.html`) — Single-File MinorTools Utility
+  =============================================================================
+  File Organization:
+    1. STYLES (CSS)              : `<style>` inside `<head>`
+    2. MARKUP (HTML)             : `<body>` UI elements & modals
+    3. FRONTEND LOGIC (JS)       : `<script>` Web Audio + lamejs MP3 encoder
+    (100% browser-based — no Python backend section required)
+  =============================================================================
+-->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -21,6 +32,9 @@
     }
   </script>
 
+  <!-- =====================================================================
+       1. STYLES (CSS)
+       ===================================================================== -->
   <style>
     /* Basic reset so spacing looks consistent across all browsers */
     * {
@@ -392,6 +406,9 @@
   </style>
 </head>
 <body>
+  <!-- =====================================================================
+       2. MARKUP (HTML)
+       ===================================================================== -->
   <div class="card">
     <h1>MP4 to MP3 Converter</h1>
     <p class="subtitle">Convert videos to MP3 right on your device</p>
@@ -493,6 +510,9 @@
     </div>
   </div>
 
+  <!-- =====================================================================
+       3. FRONTEND LOGIC (JavaScript)
+       ===================================================================== -->
   <script>
     // Grab all needed UI elements from the page
     const dropZone = document.getElementById("dropZone");

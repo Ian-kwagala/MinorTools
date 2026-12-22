@@ -1,5 +1,5 @@
-# Automatically keeps `tools-manifest.js` updated whenever new HTML tools
-# are added, edited, or deleted on the `main` branch in GitHub.
+# Automatically keeps the inline tool manifest inside `index.html` updated
+# whenever single-file HTML tools are added, edited, or deleted on `main`.
 name: Sync Tools Manifest
 
 # Trigger only when HTML files or the discovery script change on `main`
@@ -12,7 +12,7 @@ on:
       - "**.htm"
       - "server.py"
 
-# Grant write access so the workflow can commit an updated `tools-manifest.js`
+# Grant write access so the workflow can commit an updated `index.html`
 permissions:
   contents: write
 
@@ -30,17 +30,17 @@ jobs:
         with:
           python-version: "3.12"
 
-      # 3. Scan the repository folder and regenerate `tools-manifest.js`
-      - name: Regenerate tools-manifest.js
+      # 3. Scan the repository folder and update the inline manifest in `index.html`
+      - name: Sync inline tool manifest in index.html
         run: python3 server.py --sync
 
-      # 4. Commit and push `tools-manifest.js` only if tool entries actually changed
-      - name: Commit updated tools-manifest.js if changed
+      # 4. Commit and push `index.html` only if tool entries actually changed
+      - name: Commit updated index.html if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tools-manifest.js
+          git add index.html
           if ! git diff --cached --quiet; then
-            git commit -m "chore: auto-sync tools-manifest.js [skip ci]"
+            git commit -m "chore: auto-sync inline tool manifest in index.html [skip ci]"
             git push
           fi

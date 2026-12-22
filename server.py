@@ -1,19 +1,44 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#     "fastapi>=0.110.0",
+#     "uvicorn>=0.29.0",
+#     "python-multipart>=0.0.9",
+#     "httpx>=0.27.0",
+#     "yt-dlp>=2024.4.9",
+#     "shazamio>=0.6.0",
+#     "imageio-ffmpeg>=0.5.1",
+# ]
+# ///
 """
-MinorTools Hub Server & Automatic Tool Discovery Engine
--------------------------------------------------------
-Automatically discovers every tool added to the MinorTools folder:
-  - Any top-level `*.html` / `*.htm` file (except `index.html`)
-  - Any subfolder containing an `index.html` (or single `.html` entry file)
+MinorTools Hub Server & Single-File HTML Tool Runtime
+=====================================================
+Keeps the project folder clean and clutter-free by enforcing a Single-File HTML
+Tool Architecture: every tool lives inside ONE organized `.html` file containing
+its CSS (`<style>`), HTML (`<body>`), Frontend JS (`<script>`), and optional
+Python Backend (`<script type="text/x-python" id="tool-backend">`).
 
-Features:
-  1. `python3 server.py`
-     Starts the MinorTools web server (uses FastAPI + Nonstop Finder API if
-     installed, or falls back cleanly to Python's built-in HTTP server with
-     zero external dependencies).
-  2. `python3 server.py --sync`
-     Scans the folder and updates `tools-manifest.js` for static hosting /
-     GitHub Pages / direct `file://` usage.
+How Single-File HTML Tools Work for Developers:
+  1. Drop a single `my_tool.html` file into the `MinorTools` folder.
+  2. Put styles in `<style>`, UI markup in `<body>`, and frontend JS in `<script>`.
+  3. If your tool needs Python backend API routes, add an inert script block
+     before `</body>`:
+       <script type="text/x-python" id="tool-backend">
+       def register_routes(app):
+           @app.get("/api/my-tool/ping")
+           async def ping():
+               return {"ok": True}
+       </script>
+     (Optional: also define `handle_stdlib_request(method, path, query, body, client_ip)`
+     if your routes only use Python's standard library and should work even before
+     `pip install -r requirements.txt` is run.)
+     NOTE: Inside Python strings, write `<\\/script>` instead of literal `</script>`.
+
+CLI Commands:
+  - `python server.py`          -> Syncs manifest, loads all embedded Python backends, and starts server
+  - `python server.py --sync`   -> Updates the inline manifest inside `index.html` and exits
+  - `python server.py --tool X` -> Starts server and opens tool `X` directly in the browser
 """
 
 from __future__ import annotations
@@ -21,25 +46,28 @@ from __future__ import annotations
 import argparse
 import datetime
 import html
+import inspect
 import json
 import mimetypes
 import os
 import re
 import sys
+import textwrap
 import time
+import traceback
+import types
 import urllib.parse
 import webbrowser
 from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 # =============================================================================
 # 1. CONFIGURATION & SAFETY ALLOWLISTS
 # =============================================================================
 
-# Base project folder where `index.html` and all tool files live
 ROOT_DIR = Path(__file__).resolve().parent
 
 # Include pre-packaged `./vendor` dependencies automatically on Cloud Run (`--no-build`)
@@ -47,8 +75,16 @@ VENDOR_DIR = ROOT_DIR / "vendor"
 if VENDOR_DIR.is_dir() and str(VENDOR_DIR) not in sys.path:
     sys.path.insert(0, str(VENDOR_DIR))
 
-# Pre-generated JavaScript manifest so `index.html` also works offline via `file://`
-MANIFEST_FILE = ROOT_DIR / "tools-manifest.js"
+INDEX_HTML_FILE = ROOT_DIR / "index.html"
+MANIFEST_START_MARKER = "<!-- MINOR_TOOLS_MANIFEST_START -->"
+MANIFEST_END_MARKER = "<!-- MINOR_TOOLS_MANIFEST_END -->"
+
+# Script MIME types recognized as embedded server-side Python backends inside `.html` tools
+PYTHON_SCRIPT_TYPES = {
+    "text/x-python",
+    "application/x-python",
+    "text/python",
+}
 
 # HTML pages that belong to site navigation/errors rather than individual tools
 EXCLUDED_HTML_FILES = {
@@ -57,7 +93,7 @@ EXCLUDED_HTML_FILES = {
     "404.html",
 }
 
-# Support, build, and asset folders that should not be treated as standalone tools
+# Support, build, and asset folders excluded from tool discovery
 EXCLUDED_DIRS = {
     ".git",
     ".github",
@@ -110,23 +146,26 @@ SAFE_STATIC_EXTENSIONS = {
 
 
 # =============================================================================
-# 2. HTML METADATA PARSER (Reads title, description, and icon from each tool)
+# 2. SINGLE-FILE HTML PARSER (Extracts Card Metadata + Embedded Python Code)
 # =============================================================================
 
-class ToolHTMLMetadataParser(HTMLParser):
-    """Lightweight stdlib HTML parser that extracts title, description, icon, and meta tags."""
+class ToolHTMLParser(HTMLParser):
+    """
+    Single-pass stdlib HTML parser that extracts:
+      1. Launcher card metadata (`<title>`, `<meta>`, favicon `<link>`, `<h1>`, subtitle)
+      2. Embedded Python backend blocks (`<script type="text/x-python">`) with exact line offsets
+    """
 
     def __init__(self) -> None:
-        super().__init__()
-        # Extracted metadata fields populated while scanning the HTML document
+        super().__init__(convert_charrefs=False)
         self.meta: Dict[str, str] = {}
         self.icon_href: str = ""
         self.title_text: str = ""
         self.h1_text: str = ""
         self.subtitle_text: str = ""
         self.first_p_text: str = ""
+        self.python_blocks: List[Tuple[int, str]] = []
 
-        # Internal state flags tracking which HTML element the parser is currently inside
         self._in_title = False
         self._in_h1 = False
         self._in_p = False
@@ -134,11 +173,23 @@ class ToolHTMLMetadataParser(HTMLParser):
         self._p_buffer: List[str] = []
         self._skip_depth = 0
 
+        self._in_python_script = False
+        self._python_start_line = 1
+        self._python_buffer: List[str] = []
+
     def handle_starttag(self, tag: str, attrs: List[tuple[str, Optional[str]]]) -> None:
         tag_lower = tag.lower()
-        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        attr_map = {k.lower(): html.unescape(v or "") for k, v in attrs}
 
-        # Ignore text inside <script>, <style>, <svg>, or <noscript> blocks
+        if tag_lower == "script":
+            script_type = attr_map.get("type", "").strip().lower()
+            backend_attr = attr_map.get("data-tool-backend", "").strip().lower()
+            if script_type in PYTHON_SCRIPT_TYPES or backend_attr == "python":
+                self._in_python_script = True
+                self._python_start_line = self.getpos()[0]
+                self._python_buffer = []
+                return
+
         if tag_lower in ("script", "style", "svg", "noscript"):
             self._skip_depth += 1
             return
@@ -146,21 +197,18 @@ class ToolHTMLMetadataParser(HTMLParser):
         if self._skip_depth > 0:
             return
 
-        # Capture <meta name="..." content="..."> or <meta property="..." content="...">
         if tag_lower == "meta":
             name = (attr_map.get("name") or attr_map.get("property") or "").strip().lower()
             content = attr_map.get("content", "").strip()
             if name and content and name not in self.meta:
                 self.meta[name] = content
 
-        # Capture the tool's favicon (<link rel="icon" href="...">) for its card thumbnail
         elif tag_lower == "link":
             rel = attr_map.get("rel", "").lower()
             href = attr_map.get("href", "").strip()
             if "icon" in rel and href and not self.icon_href:
                 self.icon_href = href
 
-        # Begin recording <title>, first <h1>, or <p> paragraphs
         elif tag_lower == "title" and not self.title_text:
             self._in_title = True
         elif tag_lower == "h1" and not self.h1_text:
@@ -173,7 +221,14 @@ class ToolHTMLMetadataParser(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         tag_lower = tag.lower()
 
-        # Exit ignored <script>/<style>/<svg>/<noscript> blocks
+        if tag_lower == "script" and self._in_python_script:
+            self._in_python_script = False
+            raw_code = "".join(self._python_buffer)
+            if raw_code.strip():
+                self.python_blocks.append((self._python_start_line, raw_code))
+            self._python_buffer = []
+            return
+
         if tag_lower in ("script", "style", "svg", "noscript") and self._skip_depth > 0:
             self._skip_depth -= 1
             return
@@ -183,7 +238,6 @@ class ToolHTMLMetadataParser(HTMLParser):
         elif tag_lower == "h1":
             self._in_h1 = False
         elif tag_lower == "p" and self._in_p:
-            # Save explicit `.subtitle` / `.tagline` paragraphs or the first descriptive paragraph
             self._in_p = False
             text = _clean_whitespace("".join(self._p_buffer))
             if text:
@@ -194,7 +248,9 @@ class ToolHTMLMetadataParser(HTMLParser):
             self._p_buffer = []
 
     def handle_data(self, data: str) -> None:
-        # Append visible text content into whichever tag buffer is currently active
+        if self._in_python_script:
+            self._python_buffer.append(data)
+            return
         if self._skip_depth > 0:
             return
         if self._in_title:
@@ -203,6 +259,20 @@ class ToolHTMLMetadataParser(HTMLParser):
             self.h1_text += " " + data
         elif self._in_p:
             self._p_buffer.append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        val = f"&{name};"
+        if self._in_python_script:
+            self._python_buffer.append(val)
+        else:
+            self.handle_data(html.unescape(val))
+
+    def handle_charref(self, name: str) -> None:
+        val = f"&#{name};"
+        if self._in_python_script:
+            self._python_buffer.append(val)
+        else:
+            self.handle_data(html.unescape(val))
 
 
 # =============================================================================
@@ -217,7 +287,7 @@ def _clean_whitespace(value: str) -> str:
 def _humanize_slug(slug: str) -> str:
     """Convert a filename slug like `mp4-to-mp3` into a readable title (`MP4 To MP3`)."""
     words = re.split(r"[-_\s]+", slug.strip())
-    acronyms = {"mp3", "mp4", "pdf", "csv", "json", "html", "css", "js", "api", "qr", "url", "ui", "ai", "bmi"}
+    acronyms = {"mp3", "mp4", "pdf", "csv", "json", "html", "css", "js", "api", "qr", "url", "ui", "ai", "bmi", "pc"}
     formatted = []
     for word in words:
         if not word:
@@ -234,6 +304,8 @@ def _infer_category(name: str, description: str, slug: str) -> str:
     combined = f"{name} {description} {slug}".lower()
     if any(k in combined for k in ("mp3", "mp4", "audio", "music", "song", "video", "media", "mix", "playlist", "spotify", "wav")):
         return "Audio & Media"
+    if any(k in combined for k in ("pc", "laptop", "hardware", "diagnostic", "battery", "cpu", "gpu", "keyboard", "display")):
+        return "System & Hardware"
     if any(k in combined for k in ("image", "photo", "png", "jpg", "svg", "color", "crop", "resize")):
         return "Image & Design"
     if any(k in combined for k in ("json", "regex", "base64", "code", "jwt", "api", "hash", "uuid", "diff", "sql")):
@@ -245,21 +317,35 @@ def _infer_category(name: str, description: str, slug: str) -> str:
     return "Utilities"
 
 
+def parse_tool_html_file(html_path: Path) -> ToolHTMLParser:
+    """Parse an HTML tool file and return the populated `ToolHTMLParser` instance."""
+    try:
+        raw_html = html_path.read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        raw_html = ""
+
+    parser = ToolHTMLParser()
+    try:
+        parser.feed(raw_html)
+    except Exception:
+        pass
+    return parser
+
+
 def extract_tool_info(html_path: Path, root_dir: Path = ROOT_DIR) -> Dict[str, Any]:
     """Read an HTML file and extract structured metadata for the MinorTools index page."""
     rel_path = html_path.relative_to(root_dir).as_posix()
     is_subfolder = "/" in rel_path
     slug = html_path.parent.name if (is_subfolder and html_path.stem.lower() == "index") else html_path.stem
 
-    # Read up to the first 90 KB of the HTML file to parse its head and hero text quickly
     try:
         raw_html = html_path.read_text(encoding="utf-8", errors="ignore")
     except Exception:
         raw_html = ""
 
-    parser = ToolHTMLMetadataParser()
+    parser = ToolHTMLParser()
     try:
-        parser.feed(raw_html[:90000])
+        parser.feed(raw_html)
     except Exception:
         pass
 
@@ -267,8 +353,6 @@ def extract_tool_info(html_path: Path, root_dir: Path = ROOT_DIR) -> Dict[str, A
     h1_title = _clean_whitespace(parser.h1_text)
     title_tagline = ""
 
-    # If <title> includes a separator (e.g. "Nonstop Finder — Every song in the mix"),
-    # split out the clean tool name and keep the tagline as a fallback description.
     for sep in (" — ", " – ", " | ", " - "):
         if sep in raw_title:
             left, right = raw_title.split(sep, 1)
@@ -277,7 +361,6 @@ def extract_tool_info(html_path: Path, root_dir: Path = ROOT_DIR) -> Dict[str, A
                 title_tagline = right.strip()
                 break
 
-    # Priority order for tool display name
     name = (
         parser.meta.get("tool-name")
         or parser.meta.get("application-name")
@@ -286,7 +369,6 @@ def extract_tool_info(html_path: Path, root_dir: Path = ROOT_DIR) -> Dict[str, A
         or _humanize_slug(slug)
     )
 
-    # Priority order for tool card summary description
     description = (
         parser.meta.get("tool-description")
         or parser.meta.get("description")
@@ -297,17 +379,12 @@ def extract_tool_info(html_path: Path, root_dir: Path = ROOT_DIR) -> Dict[str, A
         or f"Open {name} directly in your browser."
     )
 
-    # Detect whether this tool uses a Python backend script or runs 100% in the browser
-    companion_py = (
-        html_path.with_suffix(".py").exists()
-        or (is_subfolder and any(p.suffix == ".py" for p in html_path.parent.glob("*.py")))
-    )
-    uses_backend_api = companion_py or ("/api/" in raw_html and "fetch(" in raw_html)
+    has_embedded_python = len(parser.python_blocks) > 0
+    uses_backend_api = has_embedded_python or ("/api/" in raw_html and "fetch(" in raw_html)
     runtime = parser.meta.get("tool-runtime") or ("Python + Web" if uses_backend_api else "Browser")
 
     category = parser.meta.get("tool-category") or _infer_category(name, description, slug)
 
-    # Resolve relative icon paths when a tool lives inside its own subfolder
     icon = parser.meta.get("tool-icon") or parser.icon_href or ""
     if icon and not icon.startswith(("data:", "http://", "https://", "/")):
         if is_subfolder:
@@ -331,82 +408,79 @@ def extract_tool_info(html_path: Path, root_dir: Path = ROOT_DIR) -> Dict[str, A
 
 
 # =============================================================================
-# 4. PROJECT FOLDER SCANNER & MANIFEST SYNC
+# 4. PROJECT FOLDER SCANNER & INLINE MANIFEST SYNC (`index.html`)
 # =============================================================================
 
-def discover_tools(root_dir: Path = ROOT_DIR) -> List[Dict[str, Any]]:
-    """Scan `root_dir` for all standalone `.html` tools and tool subfolders."""
-    discovered: List[Dict[str, Any]] = []
-
+def iter_tool_html_files(root_dir: Path = ROOT_DIR) -> List[Path]:
+    """Return all standalone `.html` tool entry files in `root_dir`."""
+    files: List[Path] = []
     if not root_dir.exists():
-        return discovered
+        return files
 
     for entry in sorted(root_dir.iterdir(), key=lambda p: p.name.lower()):
-        # Skip hidden files/folders (starting with `.`) and private templates (starting with `_`)
         if entry.name.startswith((".", "_")):
             continue
 
-        # Case 1: Top-level `.html` / `.htm` tool file in the MinorTools root folder
         if entry.is_file() and entry.suffix.lower() in (".html", ".htm"):
             lower_name = entry.name.lower()
             if lower_name in EXCLUDED_HTML_FILES or lower_name.startswith("google"):
                 continue
-            discovered.append(extract_tool_info(entry, root_dir))
+            files.append(entry)
 
-        # Case 2: Multi-file tool placed in its own subfolder (e.g. `my-tool/index.html`)
         elif entry.is_dir() and entry.name.lower() not in EXCLUDED_DIRS:
             index_candidate = entry / "index.html"
             named_candidate = entry / f"{entry.name}.html"
-            target_html: Optional[Path] = None
-
             if index_candidate.is_file():
-                target_html = index_candidate
+                files.append(index_candidate)
             elif named_candidate.is_file():
-                target_html = named_candidate
+                files.append(named_candidate)
             else:
-                # If a subfolder contains exactly one `.html` file, treat that file as its entry page
                 html_files = sorted(
                     f for f in entry.glob("*.html")
                     if not f.name.startswith((".", "_")) and f.name.lower() != "404.html"
                 )
                 if len(html_files) == 1:
-                    target_html = html_files[0]
+                    files.append(html_files[0])
 
-            if target_html is not None:
-                discovered.append(extract_tool_info(target_html, root_dir))
+    return files
 
-    # Sort tools alphabetically by display name for consistent rendering
+
+def discover_tools(root_dir: Path = ROOT_DIR) -> List[Dict[str, Any]]:
+    """Scan `root_dir` for all `.html` tools and return sorted card metadata."""
+    discovered = [extract_tool_info(path, root_dir) for path in iter_tool_html_files(root_dir)]
     discovered.sort(key=lambda item: item["name"].lower())
     return discovered
 
 
 def sync_manifest(root_dir: Path = ROOT_DIR, tools: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
-    """Write `tools-manifest.js` whenever the discovered list of tools changes."""
+    """
+    Update the inline `window.MINOR_TOOLS_MANIFEST` block directly inside `index.html`
+    so offline `file://` and static GitHub Pages work without a separate `.js` file.
+    """
     tool_list = tools if tools is not None else discover_tools(root_dir)
-
-    # Omit volatile `updatedAt` timestamps in the committed manifest so git diffs stay clean
     comparable = [{k: v for k, v in t.items() if k != "updatedAt"} for t in tool_list]
-
     payload_json = json.dumps(comparable, indent=2, ensure_ascii=False)
-    js_content = (
-        "// Auto-generated by server.py — do not edit manually.\n"
-        "// Any new .html tool (or <folder>/index.html) placed in MinorTools is indexed automatically.\n"
-        "// Loaded by index.html for instant initial rendering and offline file:// support.\n"
-        f"window.MINOR_TOOLS_MANIFEST = {payload_json};\n"
+
+    replacement_block = (
+        f"{MANIFEST_START_MARKER}\n"
+        "  <script id=\"minor-tools-manifest\">\n"
+        f"    window.MINOR_TOOLS_MANIFEST = {payload_json.replace(chr(10), chr(10) + '    ')};\n"
+        "  </script>\n"
+        f"  {MANIFEST_END_MARKER}"
     )
 
-    manifest_path = root_dir / "tools-manifest.js"
-    existing = ""
-    if manifest_path.exists():
+    index_path = root_dir / "index.html"
+    if index_path.is_file():
         try:
-            existing = manifest_path.read_text(encoding="utf-8")
-        except Exception:
-            existing = ""
-
-    # Only rewrite the file on disk when tool metadata actually changed
-    if existing != js_content:
-        try:
-            manifest_path.write_text(js_content, encoding="utf-8")
+            existing_html = index_path.read_text(encoding="utf-8")
+            pattern = re.compile(
+                re.escape(MANIFEST_START_MARKER) + r".*?" + re.escape(MANIFEST_END_MARKER),
+                re.DOTALL,
+            )
+            if pattern.search(existing_html):
+                updated_html = pattern.sub(lambda _: replacement_block, existing_html, count=1)
+                if updated_html != existing_html:
+                    index_path.write_text(updated_html, encoding="utf-8")
         except OSError:
             pass
 
@@ -414,7 +488,57 @@ def sync_manifest(root_dir: Path = ROOT_DIR, tools: Optional[List[Dict[str, Any]
 
 
 # =============================================================================
-# 5. SAFE STATIC FILE RESOLVER & ZERO-DEPENDENCY FALLBACK SERVER
+# 5. EMBEDDED PYTHON BACKEND LOADER (`<script type="text/x-python">`)
+# =============================================================================
+
+def load_embedded_tool_backends(root_dir: Path = ROOT_DIR) -> Tuple[List[types.ModuleType], List[Tuple[str, str]]]:
+    """
+    Extract and execute `<script type="text/x-python">` blocks from all `.html` tools.
+    Preserves exact line offsets so Python stack traces report the true line inside
+    the `.html` file!
+
+    Returns `(loaded_modules, skipped_tools_with_reason)`.
+    """
+    loaded: List[types.ModuleType] = []
+    skipped: List[Tuple[str, str]] = []
+
+    for html_path in iter_tool_html_files(root_dir):
+        parser = parse_tool_html_file(html_path)
+        if not parser.python_blocks:
+            continue
+
+        safe_slug = re.sub(r"[^a-zA-Z0-9_]", "_", html_path.stem)
+        module_name = f"minortools_embedded_{safe_slug}"
+        module = types.ModuleType(module_name)
+        module.__file__ = str(html_path)
+        module.__dict__["TOOL_HTML_PATH"] = html_path
+        module.__dict__["ROOT_DIR"] = root_dir
+        sys.modules[module_name] = module
+
+        try:
+            for start_line, raw_code in parser.python_blocks:
+                # Allow `<\/script>` inside Python string literals without closing the HTML tag
+                unescaped = raw_code.replace("<\\/script>", "</script>").replace("<\\/SCRIPT>", "</SCRIPT>")
+                dedented = textwrap.dedent(unescaped)
+                # Align compiled line numbers with the exact lines inside the `.html` file
+                line_aligned_source = ("\n" * max(0, start_line - 1)) + dedented
+                compiled = compile(line_aligned_source, str(html_path), "exec")
+                exec(compiled, module.__dict__)
+            loaded.append(module)
+        except ModuleNotFoundError as exc:
+            sys.modules.pop(module_name, None)
+            reason = f"Missing dependency `{exc.name}` (install via: pip install -r requirements.txt)"
+            skipped.append((html_path.name, reason))
+        except Exception as exc:
+            sys.modules.pop(module_name, None)
+            traceback.print_exc()
+            skipped.append((html_path.name, str(exc)))
+
+    return loaded, skipped
+
+
+# =============================================================================
+# 6. SAFE STATIC FILE RESOLVER
 # =============================================================================
 
 def resolve_safe_static_file(rel_url_path: str, root_dir: Path = ROOT_DIR) -> Optional[Path]:
@@ -427,19 +551,16 @@ def resolve_safe_static_file(rel_url_path: str, root_dir: Path = ROOT_DIR) -> Op
         index_file = root_dir / "index.html"
         return index_file if index_file.is_file() else None
 
-    # Block hidden directories/files (like `.git` or `.env`) and Python cache folders
     parts = Path(cleaned).parts
     if any(part.startswith(".") or part in ("__pycache__",) for part in parts):
         return None
 
-    # Ensure the resolved real path stays strictly inside `root_dir`
     candidate = (root_dir / cleaned).resolve()
     try:
         candidate.relative_to(root_dir.resolve())
     except ValueError:
         return None
 
-    # Support folder URLs like `/my-tool/` by resolving `index.html` inside that folder
     if candidate.is_dir():
         candidate = candidate / "index.html"
 
@@ -452,28 +573,165 @@ def resolve_safe_static_file(rel_url_path: str, root_dir: Path = ROOT_DIR) -> Op
     return candidate
 
 
-def run_stdlib_server(host: str, port: int) -> None:
+# =============================================================================
+# 7. FASTAPI APPLICATION BUILDER (Full Backend Mode — Local & Cloud Run)
+# =============================================================================
+
+DEFAULT_FAVICON_SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
+    "<rect width='64' height='64' rx='16' fill='#0f172a'/>"
+    "<path d='M18 23h28M18 32h18M18 41h23' stroke='#34d399' stroke-width='5' stroke-linecap='round'/>"
+    "</svg>"
+)
+
+
+def create_fastapi_app(root_dir: Path = ROOT_DIR) -> Any:
+    """Create the central FastAPI app and mount all embedded Python backends from `.html` tools."""
+    from fastapi import FastAPI, HTTPException
+    from fastapi.middleware.cors import CORSMiddleware
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+
+    app = FastAPI(title="MinorTools Hub")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=".*",
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    loaded_modules, skipped_tools = load_embedded_tool_backends(root_dir)
+    mounted_names: List[str] = []
+
+    for mod in loaded_modules:
+        register_fn = getattr(mod, "register_routes", None)
+        router_obj = getattr(mod, "router", None)
+        tool_file = Path(getattr(mod, "__file__", "tool.html")).name
+        if callable(register_fn):
+            register_fn(app)
+            mounted_names.append(tool_file)
+        elif router_obj is not None:
+            app.include_router(router_obj)
+            mounted_names.append(tool_file)
+
+    for tool_name, reason in skipped_tools:
+        print(f"[MinorTools] Note: Skipped backend in {tool_name}: {reason}")
+
+    @app.get("/")
+    async def home_page():
+        """Serve the MinorTools self-indexing launcher at `/`."""
+        index_file = root_dir / "index.html"
+        if not index_file.is_file():
+            raise HTTPException(status_code=404, detail="index.html not found.")
+        return FileResponse(index_file, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/tools")
+    async def list_project_tools():
+        """Scan `MinorTools`, refresh `index.html`'s inline manifest, and return all tools."""
+        tools = sync_manifest(root_dir)
+        return JSONResponse(
+            {"ok": True, "source": "live-server", "tools": tools},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/health")
+    async def health_check():
+        """Health check for tool frontends and cloud hosting platforms."""
+        return JSONResponse({
+            "ok": True,
+            "mode": "fastapi",
+            "mountedTools": mounted_names,
+        })
+
+    @app.get("/favicon.ico")
+    async def favicon():
+        """Serve the MinorTools SVG icon so browser tabs always have a crisp favicon."""
+        return HTMLResponse(content=DEFAULT_FAVICON_SVG, media_type="image/svg+xml")
+
+    @app.get("/{resource_path:path}")
+    async def serve_project_tool_asset(resource_path: str):
+        """Serve any single-file `.html` tool or static asset placed inside `MinorTools`."""
+        target = resolve_safe_static_file(resource_path, root_dir)
+        if target is None:
+            raise HTTPException(status_code=404, detail="Tool or resource not found.")
+        return FileResponse(target, headers={"Cache-Control": "no-cache"})
+
+    return app
+
+
+# =============================================================================
+# 8. ZERO-DEPENDENCY STDLIB FALLBACK SERVER
+# =============================================================================
+
+def run_stdlib_server(host: str, port: int, root_dir: Path = ROOT_DIR) -> None:
     """
-    Run a multi-threaded HTTP server using only Python's standard library.
-    Used automatically on computers where FastAPI/Uvicorn have not been installed yet.
+    Multi-threaded HTTP server using only Python's standard library.
+    Automatically mounts stdlib-compatible `handle_stdlib_request` hooks embedded
+    inside `.html` tools (such as `pc_diagnostics.html`) even before `pip install`.
     """
-    default_favicon_svg = (
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
-        "<rect width='64' height='64' rx='16' fill='#0f172a'/>"
-        "<path d='M18 23h28M18 32h18M18 41h23' stroke='#34d399' stroke-width='5' stroke-linecap='round'/>"
-        "</svg>"
-    ).encode("utf-8")
+    loaded_modules, skipped_tools = load_embedded_tool_backends(root_dir)
+    stdlib_handlers = [
+        getattr(mod, "handle_stdlib_request")
+        for mod in loaded_modules
+        if callable(getattr(mod, "handle_stdlib_request", None))
+    ]
+    for tool_name, reason in skipped_tools:
+        print(f"[MinorTools] Note: {tool_name} backend inactive in stdlib mode ({reason})")
+
+    favicon_bytes = DEFAULT_FAVICON_SVG.encode("utf-8")
 
     class MinorToolsHandler(SimpleHTTPRequestHandler):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
-            super().__init__(*args, directory=str(ROOT_DIR), **kwargs)
+            super().__init__(*args, directory=str(root_dir), **kwargs)
 
         def _send_cors_headers(self) -> None:
-            """Allow `file://` or hosted frontends to reach a local `127.0.0.1:8000` hardware agent."""
             origin = self.headers.get("Origin") or "*"
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Session-Id")
+            self.send_header("Access-Control-Allow-Credentials", "true")
+
+        def _send_bytes(
+            self,
+            status: int,
+            content_type: str,
+            body: bytes,
+            cache_control: str = "no-store",
+            extra_headers: Optional[Dict[str, str]] = None,
+        ) -> None:
+            self.send_response(status)
+            self._send_cors_headers()
+            self.send_header("Content-Type", content_type)
+            self.send_header("Cache-Control", cache_control)
+            if extra_headers:
+                for hk, hv in extra_headers.items():
+                    self.send_header(hk, hv)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _dispatch_embedded_stdlib(self, method: str, body_bytes: bytes = b"") -> bool:
+            parsed = urllib.parse.urlparse(self.path)
+            query = urllib.parse.parse_qs(parsed.query)
+            client_ip = self.client_address[0] if self.client_address else ""
+            req_headers = {k.lower(): v for k, v in self.headers.items()}
+            for handler_fn in stdlib_handlers:
+                param_count = len(inspect.signature(handler_fn).parameters)
+                if param_count >= 6:
+                    result = handler_fn(method, parsed.path, query, body_bytes, client_ip, req_headers)
+                else:
+                    result = handler_fn(method, parsed.path, query, body_bytes, client_ip)
+                if result is not None:
+                    extra_headers: Optional[Dict[str, str]] = None
+                    if len(result) == 4:
+                        status, content_type, payload, extra_headers = result
+                    else:
+                        status, content_type, payload = result
+                    if isinstance(payload, str):
+                        payload = payload.encode("utf-8")
+                    self._send_bytes(status, content_type, payload, extra_headers=extra_headers)
+                    return True
+            return False
 
         def do_OPTIONS(self) -> None:
             self.send_response(204)
@@ -481,20 +739,16 @@ def run_stdlib_server(host: str, port: int) -> None:
             self.end_headers()
 
         def do_POST(self) -> None:
-            parsed = urllib.parse.urlparse(self.path)
+            length = int(self.headers.get("Content-Length") or "0")
+            body_bytes = self.rfile.read(min(length, 16 * 1024 * 1024)) if length > 0 else b""
+            if self._dispatch_embedded_stdlib("POST", body_bytes):
+                return
 
-            # Upload bandwidth probe endpoint for PC Diagnostics network speed test
-            if parsed.path == "/api/diagnostics/netprobe":
-                length = int(self.headers.get("Content-Length") or "0")
-                received = len(self.rfile.read(min(length, 8 * 1024 * 1024))) if length > 0 else 0
-                body = json.dumps({"ok": True, "receivedBytes": received, "ts": time.time()}).encode("utf-8")
-                self.send_response(200)
-                self._send_cors_headers()
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+            if self.path.startswith("/api/") and skipped_tools:
+                msg = json.dumps({
+                    "detail": "Full Python dependencies are not installed yet. Run: pip install -r requirements.txt"
+                }).encode("utf-8")
+                self._send_bytes(503, "application/json; charset=utf-8", msg)
                 return
 
             self.send_error(404, "Endpoint not found")
@@ -502,133 +756,90 @@ def run_stdlib_server(host: str, port: int) -> None:
         def do_GET(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
 
-            # Live folder discovery API endpoint called by `index.html`
             if parsed.path == "/api/tools":
-                tools = sync_manifest(ROOT_DIR)
+                tools = sync_manifest(root_dir)
                 body = json.dumps({"ok": True, "source": "live-server", "tools": tools}).encode("utf-8")
-                self.send_response(200)
-                self._send_cors_headers()
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                self._send_bytes(200, "application/json; charset=utf-8", body)
                 return
 
-            # Deep OS & hardware telemetry endpoint for `pc_diagnostics.html`
-            if parsed.path == "/api/diagnostics/hardware":
-                import pc_diagnostics
-
-                client_ip = self.client_address[0] if self.client_address else ""
-                is_local = client_ip in ("127.0.0.1", "::1", "localhost") and not os.environ.get("K_SERVICE")
-                snapshot = pc_diagnostics.collect_full_hardware_snapshot()
-                snapshot["isLocalMachine"] = is_local
-                body = json.dumps(snapshot).encode("utf-8")
-                self.send_response(200)
-                self._send_cors_headers()
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                return
-
-            # Latency & download speed probe endpoint for `pc_diagnostics.html`
-            if parsed.path == "/api/diagnostics/netprobe":
-                import pc_diagnostics
-
-                qs = urllib.parse.parse_qs(parsed.query)
-                kb = int((qs.get("kb") or ["256"])[0])
-                payload = pc_diagnostics.generate_netprobe_bytes(kb)
-                self.send_response(200)
-                self._send_cors_headers()
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                self.wfile.write(payload)
-                return
-
-            # Basic health check endpoint
             if parsed.path == "/api/health":
                 body = json.dumps({"ok": True, "mode": "stdlib"}).encode("utf-8")
-                self.send_response(200)
-                self._send_cors_headers()
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                self._send_bytes(200, "application/json; charset=utf-8", body)
                 return
 
-            # Default SVG favicon so newly added bare HTML tools never hit a 404 on `/favicon.ico`
-            if parsed.path == "/favicon.ico" and not (ROOT_DIR / "favicon.ico").is_file():
-                self.send_response(200)
-                self.send_header("Content-Type", "image/svg+xml")
-                self.send_header("Content-Length", str(len(default_favicon_svg)))
-                self.end_headers()
-                self.wfile.write(default_favicon_svg)
+            if self._dispatch_embedded_stdlib("GET"):
                 return
 
-            # Serve `index.html` or any static tool/asset inside `MinorTools`
-            safe_file = resolve_safe_static_file(parsed.path, ROOT_DIR)
+            if parsed.path == "/favicon.ico" and not (root_dir / "favicon.ico").is_file():
+                self._send_bytes(200, "image/svg+xml", favicon_bytes, cache_control="no-cache")
+                return
+
+            if parsed.path.startswith("/api/") and skipped_tools:
+                msg = json.dumps({
+                    "detail": "Full Python dependencies are not installed yet. Run: pip install -r requirements.txt"
+                }).encode("utf-8")
+                self._send_bytes(503, "application/json; charset=utf-8", msg)
+                return
+
+            safe_file = resolve_safe_static_file(parsed.path, root_dir)
             if safe_file is None:
                 self.send_error(404, "File not found")
                 return
 
             ctype, _ = mimetypes.guess_type(str(safe_file))
-            data = safe_file.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", ctype or "application/octet-stream")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            self._send_bytes(200, ctype or "application/octet-stream", safe_file.read_bytes(), cache_control="no-cache")
 
     with ThreadingHTTPServer((host, port), MinorToolsHandler) as httpd:
         print(f"MinorTools Hub running (stdlib mode) at http://{host}:{port}")
         httpd.serve_forever()
 
 
+def __getattr__(name: str) -> Any:
+    """Allow `uvicorn server:app` to lazily build the FastAPI application."""
+    if name == "app":
+        return create_fastapi_app(ROOT_DIR)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 # =============================================================================
-# 6. CLI & SERVER ENTRYPOINT
+# 9. CLI & SERVER ENTRYPOINT
 # =============================================================================
 
 def main() -> None:
-    """Parse CLI flags, sync `tools-manifest.js`, and launch the web server."""
-    parser = argparse.ArgumentParser(description="MinorTools Hub Server & Tool Auto-Discovery")
-    parser.add_argument("--sync", action="store_true", help="Scan folder, update tools-manifest.js, and exit")
+    """Parse CLI flags, sync the inline manifest in `index.html`, and launch the server."""
+    parser = argparse.ArgumentParser(description="MinorTools Hub Server & Single-File HTML Tool Runtime")
+    parser.add_argument("--sync", action="store_true", help="Scan folder, update inline manifest in index.html, and exit")
+    parser.add_argument("--tool", default="", help="Optional .html tool filename to open directly on startup")
     parser.add_argument("--host", default="", help="Host interface to bind")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")), help="Port to listen on")
     args = parser.parse_args()
 
-    # Always refresh `tools-manifest.js` on startup or when `--sync` is passed
     tools = sync_manifest(ROOT_DIR)
     if args.sync:
-        print(f"Synced {len(tools)} tool(s) into {MANIFEST_FILE.name}:")
+        print(f"Synced {len(tools)} single-file HTML tool(s) into index.html:")
         for t in tools:
-            print(f"  - {t['name']} ({t['href']})")
+            print(f"  - {t['name']} ({t['href']}) [{t['runtime']}]")
         return
 
-    # Bind to 0.0.0.0 on cloud hosts (when PORT env var is set) or 127.0.0.1 locally
     default_host = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
     host = args.host or os.environ.get("HOST", default_host)
     port = args.port
-    url = f"http://{host}:{port}"
+    tool_suffix = f"/{args.tool.lstrip('/')}" if args.tool else ""
+    url = f"http://{host}:{port}{tool_suffix}"
 
-    # Prefer full FastAPI mode so Nonstop Finder's `/api/scan/*` and `/api/spotify/*` routes
-    # work on the same port; fall back to stdlib HTTP mode if FastAPI/Uvicorn aren't installed.
     try:
+        import fastapi  # noqa: F401
         import uvicorn
-        import nonstop_song_finder
 
-        print(f"MinorTools Hub + Nonstop Finder API running at: {url}")
+        fastapi_app = create_fastapi_app(ROOT_DIR)
+        print(f"MinorTools Hub (FastAPI mode) running at: {url}")
         if host in ("127.0.0.1", "localhost") and not os.environ.get("NO_BROWSER"):
             webbrowser.open(url)
-        uvicorn.run(nonstop_song_finder.app, host=host, port=port)
+        uvicorn.run(fastapi_app, host=host, port=port)
     except ImportError:
         if host in ("127.0.0.1", "localhost") and not os.environ.get("NO_BROWSER"):
             webbrowser.open(url)
-        run_stdlib_server(host, port)
+        run_stdlib_server(host, port, ROOT_DIR)
 
 
 if __name__ == "__main__":

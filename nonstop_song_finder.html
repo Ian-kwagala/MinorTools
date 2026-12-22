@@ -1,18 +1,41 @@
 <!DOCTYPE html>
+<!--
+  =============================================================================
+  Nonstop Finder (`nonstop_song_finder.html`) — Single-File MinorTools Utility
+  =============================================================================
+  File Organization:
+    1. STYLES (CSS)              -> `<style>` inside `<head>`
+    2. MARKUP (HTML)             -> `<body>` UI, multi-app export, DJ formats & modals
+    3. FRONTEND LOGIC (JS)       -> `<script>` polling, previews, app links, DJ exports & OAuth/MusicKit
+    4. PYTHON BACKEND            -> `<script type="text/x-python" id="tool-backend">`
+       Exposes `register_routes(app)` (FastAPI) AND `handle_stdlib_request(...)` (stdlib)
+       — automatically discovered and mounted by `server.py`.
+       NOTE: Write `<\/script>` instead of literal `</script>` inside Python strings.
+  =============================================================================
+-->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nonstop Finder — Every song in the mix. Timestamped.</title>
+  <meta
+    name="tool-description"
+    content="Identify every timestamped song in nonstop DJ mixes and export playlists directly to Spotify, YouTube Music, Apple Music, SoundCloud, Deezer, TIDAL, or DJ cue/M3U8 formats."
+  />
   <!-- Website icon (favicon): mint-green circle with dark music note, embedded so no extra file is needed -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2334d399'/%3E%3Cpath d='M42 18v21.5a6.5 6.5 0 1 1-4-6V24l-12 3v16.5a6.5 6.5 0 1 1-4-6V22l20-4z' fill='%23062118'/%3E%3C/svg%3E" />
+
+  <!-- =====================================================================
+       1. STYLES (CSS)
+       ===================================================================== -->
   <style>
-    /* Sleek dark theme matching the Nonstop Finder design */
     :root {
       --bg: #080b14;
       --surface: #111522;
       --surface-2: #161b2c;
+      --surface-3: #1c2338;
       --border: #1f273d;
+      --border-light: #2b3654;
       --text: #f8fafc;
       --muted: #8b95ad;
       --mint: #34d399;
@@ -46,6 +69,23 @@
       gap: 16px;
     }
 
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hub-back {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.82rem;
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+      transition: color 0.2s, border-color 0.2s;
+    }
+    .hub-back:hover { color: var(--text); border-color: var(--mint); }
+
     .brand {
       display: flex;
       align-items: center;
@@ -75,7 +115,7 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 28px;
+      gap: 24px;
     }
 
     .nav-links a {
@@ -116,10 +156,13 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 8px 18px;
-      font-size: 0.88rem;
-      font-weight: 500;
+      padding: 8px 16px;
+      font-size: 0.86rem;
+      font-weight: 600;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
       transition: border-color 0.2s, background 0.2s;
     }
     .btn-outline:hover {
@@ -127,19 +170,28 @@
       background: rgba(52, 211, 153, 0.08);
     }
 
+    .badge-count {
+      background: rgba(52, 211, 153, 0.18);
+      color: var(--mint);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
     /* Main Content Container */
     main {
       flex: 1;
       width: 100%;
-      max-width: 820px;
+      max-width: 880px;
       margin: 0 auto;
-      padding: 40px 20px 64px;
+      padding: 36px 20px 64px;
     }
 
     /* Hero Section */
     .hero {
       text-align: center;
-      margin-bottom: 38px;
+      margin-bottom: 34px;
     }
 
     .eyebrow {
@@ -153,15 +205,15 @@
       text-transform: uppercase;
       padding: 6px 14px;
       border-radius: 999px;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
 
     .hero h1 {
-      font-size: clamp(2.2rem, 5.5vw, 3.5rem);
+      font-size: clamp(2.2rem, 5.5vw, 3.4rem);
       font-weight: 800;
       line-height: 1.12;
       letter-spacing: -0.03em;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .gradient-word {
@@ -174,10 +226,53 @@
 
     .hero p {
       color: var(--muted);
-      font-size: 1rem;
-      max-width: 520px;
+      font-size: 0.98rem;
+      max-width: 580px;
       margin: 0 auto;
       line-height: 1.6;
+    }
+
+    /* Supported Third-Party App Strip */
+    .apps-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    .app-chip-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(22, 27, 44, 0.75);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s, background 0.2s;
+    }
+    .app-chip-mini:hover {
+      border-color: var(--border-light);
+      color: var(--text);
+      background: var(--surface-2);
+    }
+    .app-chip-mini.connected {
+      border-color: rgba(52, 211, 153, 0.45);
+      color: var(--text);
+    }
+    .chip-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #475569;
+    }
+    .app-chip-mini.connected .chip-dot {
+      background: var(--mint);
+      box-shadow: 0 0 6px rgba(52, 211, 153, 0.8);
     }
 
     /* Main Glowing Input Box */
@@ -187,9 +282,9 @@
       border: 1px solid var(--border);
       border-radius: 18px;
       padding: 20px;
-      margin-bottom: 34px;
+      margin-bottom: 30px;
       box-shadow:
-        0 0 70px rgba(52, 211, 153, 0.12),
+        0 0 70px rgba(52, 211, 153, 0.11),
         0 20px 45px rgba(0, 0, 0, 0.45);
     }
 
@@ -265,7 +360,7 @@
       border-radius: 12px;
       padding: 0 24px;
       min-height: 48px;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
@@ -296,7 +391,7 @@
       outline: none;
     }
 
-    /* 3-Step Feature Cards (Matching Mockup) */
+    /* 3-Step Feature Cards */
     .steps-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -337,7 +432,7 @@
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 22px;
-      margin-bottom: 20px;
+      margin-bottom: 22px;
     }
 
     .progress-top {
@@ -391,13 +486,21 @@
       font-weight: 600;
     }
 
+    /* Results Header & DJ / Universal Export Toolbar */
     .results-top {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
+    }
+
+    .export-format-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
     }
 
     .btn-ghost {
@@ -405,12 +508,25 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 9px;
-      padding: 8px 13px;
-      font-size: 0.84rem;
-      font-weight: 500;
+      padding: 7px 11px;
+      font-size: 0.8rem;
+      font-weight: 600;
       cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
     }
-    .btn-ghost:hover { border-color: var(--mint); }
+    .btn-ghost:hover {
+      border-color: var(--mint);
+      background: var(--surface-3);
+    }
+
+    .btn-ghost.accent {
+      border-color: rgba(167, 139, 250, 0.4);
+      color: #ddd6fe;
+    }
+    .btn-ghost.accent:hover {
+      border-color: var(--purple);
+      background: rgba(167, 139, 250, 0.12);
+    }
 
     .btn-danger {
       background: rgba(248, 113, 113, 0.12);
@@ -422,34 +538,137 @@
       font-weight: 600;
       cursor: pointer;
     }
+    .btn-danger:hover {
+      background: rgba(248, 113, 113, 0.2);
+    }
 
-    .song-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    /* Rich Song List & Per-Song Third-Party App Links */
+    .song-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
 
     .song-item {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 12px;
+      transition: border-color 0.18s;
+    }
+    .song-item:hover {
+      border-color: var(--border-light);
+    }
+
+    .song-main-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      padding: 12px 14px;
-      border-radius: 11px;
     }
 
-    .song-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    .song-num { color: var(--mint); font-family: monospace; font-weight: 700; width: 24px; text-align: right; flex-shrink: 0; }
-    .song-info { min-width: 0; }
-    .song-title { font-weight: 600; font-size: 0.94rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .song-artist { color: var(--muted); font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .song-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .song-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .song-num {
+      color: var(--mint);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      font-size: 0.84rem;
+      width: 22px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .song-art-wrap {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .song-art-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .preview-play-btn {
+      position: absolute;
+      inset: 0;
+      border: none;
+      background: rgba(8, 11, 20, 0.62);
+      color: var(--mint);
+      font-size: 0.86rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    .song-art-wrap:hover .preview-play-btn,
+    .preview-play-btn.playing {
+      opacity: 1;
+    }
+
+    .song-info { min-width: 0; flex: 1; }
+    .song-title {
+      font-weight: 600;
+      font-size: 0.94rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .song-artist {
+      color: var(--muted);
+      font-size: 0.83rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .song-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
 
     .time-badge {
       background: var(--bg);
       color: var(--muted);
-      font-size: 0.78rem;
+      border: 1px solid var(--border);
+      font-size: 0.76rem;
       padding: 4px 8px;
       border-radius: 6px;
-      font-family: monospace;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-decoration: none;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    a.time-badge:hover {
+      border-color: var(--mint);
+      color: var(--mint);
     }
 
     .remove-btn {
@@ -459,14 +678,116 @@
       font-size: 1.15rem;
       cursor: pointer;
       padding: 2px 6px;
+      line-height: 1;
     }
     .remove-btn:hover { color: var(--danger); }
 
-    /* Spotify Export Bar inside Results */
+    /* Per-Song 1-Click Third-Party App Links Row */
+    .song-links-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-left: 33px;
+    }
+
+    .app-link-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(8, 11, 20, 0.72);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: border-color 0.16s, color 0.16s, background 0.16s;
+    }
+    .app-link-pill:hover {
+      color: var(--text);
+      border-color: var(--mint);
+      background: rgba(52, 211, 153, 0.08);
+    }
+    .app-link-pill.direct {
+      border-color: rgba(52, 211, 153, 0.32);
+      color: #cbd5e1;
+    }
+
+    .more-apps-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* Multi-App Playlist Export Hub inside Results */
     .export-bar {
-      margin-top: 18px;
-      padding-top: 16px;
+      margin-top: 20px;
+      padding-top: 18px;
       border-top: 1px solid var(--border);
+    }
+
+    .export-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .export-header-row h3 {
+      font-size: 0.96rem;
+      font-weight: 700;
+    }
+
+    .provider-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .provider-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .provider-tab:hover {
+      color: var(--text);
+      border-color: var(--border-light);
+    }
+    .provider-tab.active {
+      background: var(--surface-3);
+      color: var(--text);
+      border-color: var(--mint);
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.2);
+    }
+
+    .provider-box {
+      background: rgba(8, 11, 20, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .provider-status-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
     }
 
     .export-row {
@@ -474,11 +795,11 @@
       grid-template-columns: 1fr auto auto;
       gap: 10px;
       align-items: center;
-      margin-top: 10px;
+      margin-top: 12px;
     }
 
     .export-row input, .export-row select {
-      background: var(--bg);
+      background: var(--surface);
       border: 1px solid var(--border);
       color: var(--text);
       padding: 10px 12px;
@@ -486,6 +807,7 @@
       font-size: 0.88rem;
       outline: none;
     }
+    .export-row input:focus { border-color: var(--mint); }
 
     .result-banner {
       margin-top: 12px;
@@ -494,8 +816,9 @@
       background: rgba(52, 211, 153, 0.1);
       border: 1px solid rgba(52, 211, 153, 0.3);
       font-size: 0.88rem;
+      line-height: 1.5;
     }
-    .result-banner a { color: var(--mint); font-weight: 700; }
+    .result-banner a { color: var(--mint); font-weight: 700; margin-right: 12px; }
 
     /* Footer */
     footer {
@@ -522,12 +845,15 @@
     .footer-links a:hover { color: var(--text); }
 
     .disclaimer {
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       color: #64748b;
       margin-top: 6px;
+      max-width: 680px;
+      margin-left: auto;
+      margin-right: auto;
     }
 
-    /* Modals (Consent / Permissions / Privacy / Terms / DMCA) */
+    /* Modals (Connected Apps Hub / Key-Free Transfer / Legal) */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -544,12 +870,12 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 18px;
-      max-width: 560px;
+      max-width: 620px;
       width: 100%;
-      max-height: 85vh;
+      max-height: 88vh;
       overflow-y: auto;
       padding: 24px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
     }
 
     .modal-header {
@@ -563,16 +889,65 @@
 
     .modal-body {
       color: var(--muted);
-      font-size: 0.88rem;
+      font-size: 0.87rem;
       line-height: 1.6;
     }
 
-    .modal-body ul {
-      margin: 10px 0 14px 18px;
-    }
-
+    .modal-body ul { margin: 10px 0 14px 18px; }
     .modal-body li { margin-bottom: 6px; }
     .modal-body b { color: var(--text); }
+
+    .modal-app-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .modal-app-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: left;
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s;
+    }
+    .modal-app-btn:hover { border-color: var(--border-light); }
+    .modal-app-btn.active {
+      border-color: var(--mint);
+      background: rgba(52, 211, 153, 0.07);
+    }
+    .modal-app-name {
+      font-size: 0.84rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .modal-app-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .redirect-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      margin: 8px 0 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.77rem;
+      color: var(--mint);
+      word-break: break-all;
+    }
 
     .consent-check {
       display: flex;
@@ -582,9 +957,9 @@
       border: 1px solid var(--border);
       padding: 12px;
       border-radius: 10px;
-      margin: 16px 0;
+      margin: 14px 0;
       color: var(--text);
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       cursor: pointer;
     }
 
@@ -594,16 +969,41 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin: 12px 0;
+      margin: 10px 0;
     }
-    .key-fields input {
+    .key-fields.single {
+      grid-template-columns: 1fr;
+    }
+    .key-fields input, .key-fields textarea {
       background: var(--bg);
       border: 1px solid var(--border);
       color: var(--text);
       padding: 10px 12px;
       border-radius: 9px;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
+      font-family: inherit;
+      width: 100%;
     }
+
+    .transfer-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .transfer-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .transfer-card h4 { color: var(--text); font-size: 0.92rem; }
+    .transfer-card p { font-size: 0.8rem; color: var(--muted); line-height: 1.45; }
 
     .modal-actions {
       display: flex;
@@ -614,48 +1014,61 @@
 
     .hidden { display: none !important; }
 
-    @media (max-width: 700px) {
+    @media (max-width: 720px) {
       .nav-links { display: none; }
       .input-row { flex-direction: column; }
       .steps-grid { grid-template-columns: 1fr; }
-      .export-row, .key-fields { grid-template-columns: 1fr; }
+      .export-row, .key-fields, .transfer-grid { grid-template-columns: 1fr; }
+      .modal-app-grid { grid-template-columns: repeat(2, 1fr); }
+      .song-links-row { padding-left: 0; }
     }
   </style>
 </head>
 <body>
-  <!-- Top Navigation -->
+  <!-- =====================================================================
+       2. MARKUP (HTML)
+       ===================================================================== -->
   <nav>
-    <a class="brand" href="#">
-      <div class="brand-icon">&#9835;</div>
-      Nonstop <span>Finder</span>
-    </a>
+    <div class="brand-group">
+      <a class="hub-back" href="index.html" title="Back to MinorTools Hub">&larr; Hub</a>
+      <a class="brand" href="#">
+        <div class="brand-icon">&#9835;</div>
+        Nonstop <span>Finder</span>
+      </a>
+    </div>
 
     <div class="nav-links">
       <a href="#how-it-works">How it works</a>
+      <a onclick="openAppsModal()">Integrations</a>
       <a onclick="openLegalModal('privacy')">Privacy</a>
       <a onclick="openLegalModal('terms')">Terms</a>
     </div>
 
     <div class="nav-right">
-      <div class="status-dot-wrap" title="Background scanner status">
+      <div class="status-dot-wrap" title="Background scanner & API status">
         <span class="dot" id="serverDot"></span>
         <span id="serverDotText">Checking...</span>
       </div>
-      <button class="btn-outline" id="signInBtn" onclick="openSpotifyConsentModal()">Sign in</button>
+      <button class="btn-outline" id="connectedAppsBtn" onclick="openAppsModal()">
+        <span id="connectedAppsBtnLabel">Connect Apps</span>
+        <span class="badge-count hidden" id="connectedAppsBadge">0</span>
+      </button>
     </div>
   </nav>
 
-  <!-- Main Content -->
   <main>
     <section class="hero">
-      <div class="eyebrow">Mix Identification</div>
+      <div class="eyebrow">Mix Identification &amp; Multi-App Playlist Sync</div>
       <h1>
         Every song in the mix.
         <span class="gradient-word">Timestamped.</span>
       </h1>
       <p>
-        Paste a link to a nonstop mix or DJ set, or upload the audio, and get the full tracklist in minutes.
+        Paste a link to a nonstop mix or DJ set, or upload the audio — then open tracks or export playlists straight to your favorite music &amp; DJ apps.
       </p>
+
+      <!-- Live Connected App Pills -->
+      <div class="apps-strip" id="heroAppsStrip"></div>
     </section>
 
     <!-- Glowing Search / Upload Card -->
@@ -717,14 +1130,18 @@
       </div>
     </section>
 
-    <!-- Results & Playlist Export Panel -->
+    <!-- Results, Per-Song App Links, DJ Exports & Multi-App Playlist Sync Panel -->
     <section class="panel hidden" id="resultsCard">
       <div class="results-top">
         <h2 style="font-size:1.1rem;">Tracklist (<span id="songCount">0</span> songs)</h2>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <button class="btn-ghost" onclick="copyPlaylist()">Copy list</button>
-          <button class="btn-ghost" onclick="downloadPlaylist('txt')">Download .TXT</button>
-          <button class="btn-ghost" onclick="downloadPlaylist('csv')">Download .CSV</button>
+        <div class="export-format-bar">
+          <button class="btn-ghost" onclick="copyPlaylist()" title="Copy formatted tracklist">Copy</button>
+          <button class="btn-ghost" onclick="downloadPlaylist('txt')" title="Plain text tracklist">.TXT</button>
+          <button class="btn-ghost" onclick="downloadPlaylist('csv')" title="Spreadsheet & Rekordbox/Serato CSV">.CSV</button>
+          <button class="btn-ghost" onclick="downloadPlaylist('m3u8')" title="Extended M3U8 playlist for Rekordbox, Serato, VirtualDJ, Traktor & VLC">.M3U8</button>
+          <button class="btn-ghost" onclick="downloadPlaylist('cue')" title="DJ Cue Sheet with exact track timestamps for Rekordbox, Mixxx & CDJs">.CUE</button>
+          <button class="btn-ghost" onclick="downloadPlaylist('xspf')" title="Universal XML Shareable Playlist Format">.XSPF</button>
+          <button class="btn-ghost accent" onclick="openQuickTransferModal()" title="Transfer playlist to any music app without API keys">Key-Free Transfer &nearr;</button>
         </div>
       </div>
 
@@ -733,48 +1150,66 @@
         Listening for songs...
       </p>
 
-      <!-- Export to Spotify Section -->
+      <!-- Multi-App OAuth Playlist Export Section -->
       <div class="export-bar">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <span id="exportSpotifyStatus" style="font-size:0.88rem;color:var(--muted);">
-            Connect your Spotify account to save this tracklist as a playlist.
-          </span>
-          <button class="btn-outline" id="exportConnectBtn" onclick="openSpotifyConsentModal()">
-            Connect Spotify
+        <div class="export-header-row">
+          <h3>Save Playlist to Connected App</h3>
+          <button class="btn-ghost" onclick="openAppsModal(selectedExportProvider)" style="font-size:0.76rem;padding:5px 10px;">
+            Manage App Connections
           </button>
         </div>
 
-        <div id="exportControls" class="export-row hidden">
-          <input id="playlistNameInput" type="text" placeholder="Playlist name..." />
-          <select id="playlistVisibility">
-            <option value="false" selected>Private</option>
-            <option value="true">Public</option>
-          </select>
-          <button class="btn-mint" id="createPlaylistBtn" onclick="createSpotifyPlaylist()" style="min-height:40px;padding:0 18px;">
-            Save to Spotify
-          </button>
-        </div>
+        <!-- App Switcher Tabs -->
+        <div class="provider-tabs" id="exportProviderTabs"></div>
 
-        <div id="spotifyResultBox" class="result-banner hidden"></div>
+        <!-- Active App Connection & Playlist Controls -->
+        <div class="provider-box">
+          <div class="provider-status-line">
+            <span id="exportProviderStatus" style="font-size:0.87rem;color:var(--muted);">
+              Connect an account to export this tracklist directly as a playlist.
+            </span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button class="btn-outline" id="exportConnectBtn" onclick="openAppsModal(selectedExportProvider)" style="padding:6px 14px;font-size:0.82rem;">
+                Connect App
+              </button>
+              <button class="btn-danger hidden" id="exportDisconnectBtn" onclick="disconnectProvider(selectedExportProvider)" style="padding:6px 11px;font-size:0.78rem;">
+                Disconnect
+              </button>
+            </div>
+          </div>
+
+          <div id="exportControls" class="export-row hidden">
+            <input id="playlistNameInput" type="text" placeholder="Playlist name..." />
+            <select id="playlistVisibility">
+              <option value="false" selected>Private</option>
+              <option value="true">Public</option>
+            </select>
+            <button class="btn-mint" id="createPlaylistBtn" onclick="createProviderPlaylist()" style="min-height:40px;padding:0 18px;">
+              Save Playlist
+            </button>
+          </div>
+
+          <div id="playlistResultBox" class="result-banner hidden"></div>
+        </div>
       </div>
     </section>
 
-    <!-- 3-Step Cards (Matches Mockup) -->
+    <!-- 3-Step Cards -->
     <section class="steps-grid" id="how-it-works">
       <div class="step-card">
         <div class="step-num">01</div>
         <h3>Add your mix</h3>
-        <p>Link or upload any nonstop set.</p>
+        <p>Paste a YouTube, Mixcloud, or SoundCloud link, or drop an audio/video file.</p>
       </div>
       <div class="step-card">
         <div class="step-num">02</div>
-        <h3>We listen</h3>
-        <p>Audio is scanned segment by segment.</p>
+        <h3>We identify &amp; enrich</h3>
+        <p>Reads chapters or fingerprints audio, adding 30s previews, art, and ISRCs.</p>
       </div>
       <div class="step-card">
         <div class="step-num">03</div>
-        <h3>Get the list</h3>
-        <p>Titles, artists and timestamps.</p>
+        <h3>Open anywhere</h3>
+        <p>1-click per-song app links, OAuth playlist sync, or Rekordbox/Serato .CUE &amp; .M3U8.</p>
       </div>
     </section>
   </main>
@@ -782,67 +1217,149 @@
   <!-- Footer with Legal & Trademark Notices -->
   <footer>
     <div class="footer-links">
+      <a onclick="openAppsModal()">Connected Apps</a>
       <a onclick="openLegalModal('terms')">End-User Agreement</a>
       <a onclick="openLegalModal('privacy')">Privacy Policy</a>
       <a onclick="openLegalModal('dmca')">DMCA &amp; Copyright</a>
-      <a id="footerDisconnectLink" class="hidden" onclick="disconnectSpotify()" style="color:var(--danger);">
-        Disconnect Spotify &amp; Delete Data
+      <a id="footerDisconnectLink" class="hidden" onclick="disconnectAllProviders()" style="color:var(--danger);">
+        Disconnect All Apps &amp; Delete Data
       </a>
     </div>
     <div>&copy; 2026 Nonstop Finder</div>
     <div class="disclaimer">
-      Nonstop Finder is an independent tool and is not affiliated with, endorsed by, or sponsored by Spotify.
+      Nonstop Finder is an independent utility and is not affiliated with, endorsed by, or sponsored by Spotify, Google/YouTube, Apple Music, SoundCloud, Deezer, TIDAL, Beatport, AlphaTheta/Rekordbox, or Serato.
     </div>
   </footer>
 
-  <!-- Permission & Consent Modal (Shown BEFORE accessing Spotify user data) -->
-  <div class="modal-backdrop hidden" id="consentModal">
+  <!-- Connected Apps Hub & Consent Modal -->
+  <div class="modal-backdrop hidden" id="appsModal">
     <div class="modal">
       <div class="modal-header">
-        <h2>Permission to Connect Spotify</h2>
-        <button class="remove-btn" onclick="closeModal('consentModal')">&times;</button>
+        <h2>Connect Third-Party Music Apps</h2>
+        <button class="remove-btn" onclick="closeModal('appsModal')">&times;</button>
       </div>
       <div class="modal-body">
-        <p>Before you connect your Spotify account, please review how Nonstop Finder handles your data:</p>
-        <ul>
-          <li><b>Minimum permissions only:</b> We only ask for permission to create playlists and add tracks (<code>playlist-modify-private</code>, <code>playlist-modify-public</code>) and read your display name.</li>
-          <li><b>Temporary session only:</b> Your login token is kept only in temporary session memory using a secure cookie. We never store your Spotify password or build a database of Spotify content.</li>
-          <li><b>No AI training or selling data:</b> Your Spotify data is never sold, shared with ad networks, or used for AI/machine learning.</li>
-          <li><b>Instant deletion:</b> You can click <b>Disconnect &amp; Delete Data</b> at any time to immediately and permanently erase your session data (within seconds, well ahead of the 5-day limit).</li>
-          <li><b>Third-party beneficiary:</b> Spotify AB is a third-party beneficiary of our End-User Agreement and may enforce its terms directly.</li>
-        </ul>
+        <p style="margin-bottom:12px;">
+          Choose a music platform below to connect your account for 1-click playlist creation. Per-song quick links and DJ exports (.M3U8 / .CUE / .CSV) always work without signing in.
+        </p>
 
-        <!-- Shown only in local desktop mode when server env vars are not set -->
-        <div id="localKeysSection" class="hidden">
-          <p style="margin-top:10px;"><b>Local Developer Keys (one-time setup):</b> Paste your free keys from <a href="https://developer.spotify.com/dashboard" target="_blank" style="color:var(--mint);">Spotify Developer Dashboard</a> with Redirect URI <code id="modalRedirectUri"></code>:</p>
-          <div class="key-fields">
-            <input id="modalClientId" type="text" placeholder="Client ID" />
-            <input id="modalClientSecret" type="password" placeholder="Client Secret" />
+        <!-- 6-App Selector Grid -->
+        <div class="modal-app-grid" id="modalAppGrid"></div>
+
+        <!-- Privacy & Minimum Scope Notice -->
+        <div style="background:rgba(8,11,20,0.55);border:1px solid var(--border);border-radius:12px;padding:13px 15px;">
+          <div style="font-weight:700;color:var(--text);margin-bottom:6px;" id="modalProviderHeading">Spotify Integration</div>
+          <ul style="margin:6px 0 4px 18px;font-size:0.82rem;">
+            <li><b>Minimum permissions only:</b> <span id="modalScopeNote">Create playlists and add matched tracks to your library.</span></li>
+            <li><b>Temporary in-memory session:</b> Tokens live only in temporary RAM via an <code>HttpOnly</code> cookie (auto-expiring after 6 hours) — never stored in a database.</li>
+            <li><b>Zero data selling or AI training:</b> Your account data is never sold, shared with ad networks, or used for AI/ML models.</li>
+            <li><b>Instant deletion:</b> Click <b>Disconnect</b> anytime to permanently erase your session tokens immediately.</li>
+            <li id="spotifyBeneficiaryLine"><b>Third-party beneficiary:</b> Spotify AB is a third-party beneficiary of our End-User Agreement and may enforce its terms directly.</li>
+          </ul>
+        </div>
+
+        <!-- Local Developer Keys Setup (shown only when server env vars are not preconfigured) -->
+        <div id="localKeysSection" class="hidden" style="margin-top:14px;">
+          <p style="font-size:0.83rem;">
+            <b>Developer App Keys (<span id="keysProviderName">Spotify</span>):</b>
+            Create a free app in the <a id="keysDashboardLink" href="#" target="_blank" rel="noopener" style="color:var(--mint);">Developer Console &nearr;</a>
+            <span id="redirectUriWrap"> and add this Redirect URI:</span>
+          </p>
+          <div class="redirect-box" id="redirectBoxWrap">
+            <span id="modalRedirectUri"></span>
+            <button class="btn-ghost" onclick="copyRedirectUri()" style="padding:4px 9px;font-size:0.74rem;flex-shrink:0;">Copy URI</button>
+          </div>
+
+          <!-- Standard OAuth Client ID + Secret inputs -->
+          <div class="key-fields" id="oauthKeyFields">
+            <input id="modalClientId" type="text" placeholder="Client ID / App ID" autocomplete="off" />
+            <input id="modalClientSecret" type="password" placeholder="Client Secret" autocomplete="off" />
+          </div>
+
+          <!-- Apple Music Developer Token (JWT) input -->
+          <div class="key-fields single hidden" id="appleKeyFields">
+            <textarea id="modalDeveloperToken" rows="3" placeholder="Paste your Apple MusicKit Developer Token (ES256 signed JWT)..."></textarea>
           </div>
         </div>
 
-        <label class="consent-check">
+        <!-- Connected Account Info -->
+        <div id="connectedAccountInfo" class="hidden" style="margin-top:14px;padding:13px;background:var(--bg);border:1px solid rgba(52,211,153,0.35);border-radius:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <span>Connected to <b id="connectedProviderLabel"></b> as <b id="connectedUserName" style="color:var(--mint);"></b></span>
+          <button class="btn-danger" onclick="disconnectProvider(activeModalProvider)">Disconnect &amp; Delete My Data</button>
+        </div>
+
+        <!-- Consent Checkbox (shown when not yet connected) -->
+        <label class="consent-check" id="consentCheckWrap">
           <input type="checkbox" id="consentCheckbox" onchange="updateConsentButton()" />
           <span>
             I have read and agree to the <a onclick="openLegalModal('terms')" style="color:var(--mint);text-decoration:underline;cursor:pointer;">End-User Agreement</a>
-            and <a onclick="openLegalModal('privacy')" style="color:var(--mint);text-decoration:underline;cursor:pointer;">Privacy Policy</a>, and I give permission to connect my Spotify account.
+            and <a onclick="openLegalModal('privacy')" style="color:var(--mint);text-decoration:underline;cursor:pointer;">Privacy Policy</a>, and I give permission to connect my <b id="consentProviderName">Spotify</b> account.
           </span>
         </label>
-
-        <!-- Account Management when already connected -->
-        <div id="connectedAccountInfo" class="hidden" style="margin-top:10px;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
-          Connected as <b id="connectedUserName"></b>.
-          <div style="margin-top:10px;">
-            <button class="btn-danger" onclick="disconnectSpotify()">Disconnect &amp; Permanently Delete My Data</button>
-          </div>
-        </div>
       </div>
 
       <div class="modal-actions">
-        <button class="btn-ghost" onclick="closeModal('consentModal')">Cancel</button>
-        <button class="btn-mint" id="proceedSpotifyBtn" onclick="proceedToSpotifyLogin()" disabled style="min-height:40px;padding:0 18px;">
-          Continue to Spotify
+        <button class="btn-ghost" onclick="closeModal('appsModal')">Close</button>
+        <button class="btn-mint" id="proceedConnectBtn" onclick="proceedToProviderLogin()" disabled style="min-height:40px;padding:0 18px;">
+          Continue
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Key-Free Universal Playlist Transfer Modal -->
+  <div class="modal-backdrop hidden" id="quickTransferModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Key-Free Playlist Transfer &amp; DJ Import</h2>
+        <button class="remove-btn" onclick="closeModal('quickTransferModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>
+          Don't have developer OAuth keys set up locally? Copy or download your tracklist and import it into any streaming or DJ app in seconds:
+        </p>
+        <div class="transfer-grid">
+          <div class="transfer-card">
+            <div>
+              <h4>TuneMyMusic (All Platforms)</h4>
+              <p>Copies clean <code>Artist - Title</code> lines to your clipboard and opens TuneMyMusic's free text importer for Spotify, Apple Music, YouTube Music, TIDAL &amp; Deezer.</p>
+            </div>
+            <button class="btn-mint" style="min-height:36px;font-size:0.82rem;" onclick="launchExternalImporter('https://www.tunemymusic.com/transfer')">Copy &amp; Open TuneMyMusic &nearr;</button>
+          </div>
+
+          <div class="transfer-card">
+            <div>
+              <h4>Soundiiz Importer</h4>
+              <p>Copies your tracklist (or upload the <code>.CSV</code> / <code>.M3U8</code> file) to sync across 40+ music &amp; DJ streaming services including Beatport &amp; SoundCloud.</p>
+            </div>
+            <button class="btn-mint" style="min-height:36px;font-size:0.82rem;" onclick="launchExternalImporter('https://soundiiz.com/webapp/playlists')">Copy &amp; Open Soundiiz &nearr;</button>
+          </div>
+
+          <div class="transfer-card">
+            <div>
+              <h4>Rekordbox / Serato / Traktor</h4>
+              <p>Download the timestamped <code>.CUE</code> sheet to split the nonstop mix into indexed tracks, or <code>.M3U8</code> / <code>.CSV</code> for crate &amp; history import.</p>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn-ghost" style="flex:1;" onclick="downloadPlaylist('cue')">Get .CUE</button>
+              <button class="btn-ghost" style="flex:1;" onclick="downloadPlaylist('m3u8')">Get .M3U8</button>
+            </div>
+          </div>
+
+          <div class="transfer-card">
+            <div>
+              <h4>Apple Music / VLC Desktop</h4>
+              <p>Import <code>.M3U8</code> or <code>.XSPF</code> directly via <i>File &rarr; Library &rarr; Import Playlist</i> in desktop music apps and media players.</p>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn-ghost" style="flex:1;" onclick="downloadPlaylist('xspf')">Get .XSPF</button>
+              <button class="btn-ghost" style="flex:1;" onclick="downloadPlaylist('csv')">Get .CSV</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-ghost" onclick="closeModal('quickTransferModal')">Done</button>
       </div>
     </div>
   </div>
@@ -862,15 +1379,68 @@
   </div>
 
 
-  <!-- The backend starts here -->
-
+  <!-- =====================================================================
+       3. FRONTEND LOGIC (JavaScript)
+       ===================================================================== -->
   <script>
-    // Automatically talk to http://127.0.0.1:8000 when opened from disk (file://),
-    // or use the same online website address when hosted on the web.
     const API_BASE =
       window.location.protocol === "file:" ? "http://127.0.0.1:8000" : window.location.origin;
 
-    // App state
+    // Metadata for all 6 supported OAuth / MusicKit playlist export platforms
+    const PROVIDERS_META = {
+      spotify: {
+        id: "spotify",
+        name: "Spotify",
+        shortName: "Spotify",
+        authType: "oauth2",
+        dashboardUrl: "https://developer.spotify.com/dashboard",
+        scopeNote: "Create playlists and add matched tracks (playlist-modify-private, playlist-modify-public).",
+      },
+      youtube: {
+        id: "youtube",
+        name: "YouTube Music",
+        shortName: "YT Music",
+        authType: "oauth2",
+        dashboardUrl: "https://console.cloud.google.com/apis/credentials",
+        scopeNote: "Create playlists and add music videos in YouTube & YouTube Music (youtube scope).",
+      },
+      apple_music: {
+        id: "apple_music",
+        name: "Apple Music",
+        shortName: "Apple Music",
+        authType: "musickit",
+        dashboardUrl: "https://developer.apple.com/account/resources/identifiers/list/mediaId",
+        scopeNote: "Authorize via official Apple MusicKit JS to add a new playlist to your Apple Music library.",
+      },
+      soundcloud: {
+        id: "soundcloud",
+        name: "SoundCloud",
+        shortName: "SoundCloud",
+        authType: "oauth2",
+        dashboardUrl: "https://soundcloud.com/you/apps",
+        scopeNote: "Search SoundCloud tracks and create a public or private playlist in your account.",
+      },
+      deezer: {
+        id: "deezer",
+        name: "Deezer",
+        shortName: "Deezer",
+        authType: "oauth2",
+        dashboardUrl: "https://developers.deezer.com/myapps",
+        scopeNote: "Create a Deezer playlist and add matched songs (basic_access, manage_library).",
+      },
+      tidal: {
+        id: "tidal",
+        name: "TIDAL",
+        shortName: "TIDAL",
+        authType: "oauth2",
+        dashboardUrl: "https://developer.tidal.com/dashboard",
+        scopeNote: "Search TIDAL catalog and create playlists (user.read, playlists.read, playlists.write).",
+      },
+    };
+
+    const PROVIDER_ORDER = ["spotify", "youtube", "apple_music", "soundcloud", "deezer", "tidal"];
+
+    // Runtime state
     let currentMode = "url";
     let selectedFile = null;
     let currentJobId = null;
@@ -878,9 +1448,17 @@
     let countdownTimer = null;
     let liveEtaSeconds = null;
     let currentSongs = [];
+    let expandedMoreRows = new Set();
     let removedKeys = new Set();
     let currentSourceName = "Nonstop Mix";
-    let spotifyState = { configured: false, managed_by_env: false, connected: false, user_name: "", redirect_uri: "" };
+    let currentSourceUrl = "";
+    let selectedExportProvider = "spotify";
+    let activeModalProvider = "spotify";
+    let appsState = {};
+
+    // 30s audio preview player
+    let previewAudio = null;
+    let playingPreviewUrl = "";
 
     // Optional session token header for local file:// mode where cookies don't apply cross-origin
     let localSessionId = sessionStorage.getItem("nf_session_id") || "";
@@ -891,18 +1469,39 @@
       return headers;
     }
 
-    // Listen for Spotify OAuth completion message when opened from file://
+    // Listen for OAuth popup completion messages
     window.addEventListener("message", (event) => {
-      if (event.data && event.data.type === "nf_spotify_connected" && event.data.sessionId) {
+      if (!event.data) return;
+      if (
+        (event.data.type === "nf_app_connected" || event.data.type === "nf_spotify_connected") &&
+        event.data.sessionId
+      ) {
         localSessionId = event.data.sessionId;
         sessionStorage.setItem("nf_session_id", localSessionId);
-        checkSpotifyStatus();
-        closeModal("consentModal");
+        if (event.data.provider && PROVIDERS_META[event.data.provider]) {
+          selectedExportProvider = event.data.provider;
+        }
+        checkAppsStatus();
+        closeModal("appsModal");
       }
     });
 
-    // Check backend & Spotify status on page load
+    // Initialize status & render provider UI shells immediately
+    function initProviderShells() {
+      PROVIDER_ORDER.forEach((pid) => {
+        appsState[pid] = {
+          configured: false,
+          managed_by_env: false,
+          connected: false,
+          user_name: "",
+          redirect_uri: `${API_BASE}${pid === "spotify" ? "/api/spotify/callback" : `/api/apps/${pid}/callback`}`,
+        };
+      });
+      renderAppsUI();
+    }
+
     async function initStatus() {
+      initProviderShells();
       const dot = document.getElementById("serverDot");
       const text = document.getElementById("serverDotText");
       try {
@@ -910,7 +1509,7 @@
         if (res.ok) {
           dot.className = "dot online";
           text.textContent = "Online";
-          await checkSpotifyStatus();
+          await checkAppsStatus();
           return;
         }
       } catch (err) {}
@@ -918,35 +1517,99 @@
       text.textContent = "Offline";
     }
 
-    async function checkSpotifyStatus() {
+    async function checkAppsStatus() {
       try {
-        const res = await fetch(`${API_BASE}/api/spotify/status`, {
+        const res = await fetch(`${API_BASE}/api/apps/status`, {
           credentials: "include",
           headers: apiHeaders(),
         });
         if (!res.ok) return;
-        spotifyState = await res.json();
-
-        const signInBtn = document.getElementById("signInBtn");
-        const exportStatus = document.getElementById("exportSpotifyStatus");
-        const exportConnectBtn = document.getElementById("exportConnectBtn");
-        const exportControls = document.getElementById("exportControls");
-        const footerDisconnect = document.getElementById("footerDisconnectLink");
-
-        if (spotifyState.connected) {
-          signInBtn.textContent = spotifyState.user_name || "Connected";
-          exportStatus.textContent = `Connected to Spotify as ${spotifyState.user_name}`;
-          exportConnectBtn.classList.add("hidden");
-          exportControls.classList.remove("hidden");
-          footerDisconnect.classList.remove("hidden");
-        } else {
-          signInBtn.textContent = "Sign in";
-          exportStatus.textContent = "Connect your Spotify account to save this tracklist as a playlist.";
-          exportConnectBtn.classList.remove("hidden");
-          exportControls.classList.add("hidden");
-          footerDisconnect.classList.add("hidden");
+        const data = await res.json();
+        if (data && data.providers) {
+          appsState = data.providers;
         }
+        renderAppsUI();
       } catch (err) {}
+    }
+
+    function renderAppsUI() {
+      const connectedCount = PROVIDER_ORDER.filter((p) => appsState[p] && appsState[p].connected).length;
+
+      // 1. Top Nav Button
+      const btnLabel = document.getElementById("connectedAppsBtnLabel");
+      const badge = document.getElementById("connectedAppsBadge");
+      if (connectedCount > 0) {
+        btnLabel.textContent = "Connected Apps";
+        badge.textContent = String(connectedCount);
+        badge.classList.remove("hidden");
+      } else {
+        btnLabel.textContent = "Connect Apps";
+        badge.classList.add("hidden");
+      }
+
+      // 2. Hero Supported Apps Strip
+      const strip = document.getElementById("heroAppsStrip");
+      strip.innerHTML = PROVIDER_ORDER.map((pid) => {
+        const meta = PROVIDERS_META[pid];
+        const st = appsState[pid] || {};
+        const cls = st.connected ? "app-chip-mini connected" : "app-chip-mini";
+        const label = st.connected ? `${meta.name} (${st.user_name || "Connected"})` : meta.name;
+        return `<button class="${cls}" onclick="openAppsModal('${pid}')" title="Configure or connect ${escapeHtml(meta.name)}">
+          <span class="chip-dot"></span>
+          <span>${escapeHtml(label)}</span>
+        </button>`;
+      }).join("");
+
+      // 3. Results Export Provider Tabs
+      const tabsEl = document.getElementById("exportProviderTabs");
+      if (tabsEl) {
+        tabsEl.innerHTML = PROVIDER_ORDER.map((pid) => {
+          const meta = PROVIDERS_META[pid];
+          const st = appsState[pid] || {};
+          const active = pid === selectedExportProvider ? " active" : "";
+          const dotColor = st.connected ? "background:var(--mint);box-shadow:0 0 6px rgba(52,211,153,0.8);" : "background:#475569;";
+          return `<button class="provider-tab${active}" onclick="selectExportProvider('${pid}')">
+            <span class="chip-dot" style="${dotColor}"></span>
+            <span>${escapeHtml(meta.name)}</span>
+          </button>`;
+        }).join("");
+      }
+
+      // 4. Active Export Provider Controls
+      const activeMeta = PROVIDERS_META[selectedExportProvider];
+      const activeSt = appsState[selectedExportProvider] || {};
+      const statusEl = document.getElementById("exportProviderStatus");
+      const connectBtn = document.getElementById("exportConnectBtn");
+      const disconnectBtn = document.getElementById("exportDisconnectBtn");
+      const controlsEl = document.getElementById("exportControls");
+      const saveBtn = document.getElementById("createPlaylistBtn");
+
+      if (activeSt.connected) {
+        statusEl.innerHTML = `Connected to <b>${escapeHtml(activeMeta.name)}</b> as <b style="color:var(--mint);">${escapeHtml(activeSt.user_name || "User")}</b>`;
+        connectBtn.classList.add("hidden");
+        disconnectBtn.classList.remove("hidden");
+        controlsEl.classList.remove("hidden");
+        saveBtn.textContent = `Save to ${activeMeta.shortName}`;
+      } else {
+        statusEl.textContent = `Connect your ${activeMeta.name} account to save this tracklist directly as a playlist.`;
+        connectBtn.textContent = `Connect ${activeMeta.shortName}`;
+        connectBtn.classList.remove("hidden");
+        disconnectBtn.classList.add("hidden");
+        controlsEl.classList.add("hidden");
+      }
+
+      // 5. Footer global disconnect link
+      document.getElementById("footerDisconnectLink").classList.toggle("hidden", connectedCount === 0);
+
+      // 6. Modal Grid if open
+      renderModalProviderDetails();
+    }
+
+    function selectExportProvider(providerId) {
+      if (!PROVIDERS_META[providerId]) return;
+      selectedExportProvider = providerId;
+      document.getElementById("playlistResultBox").classList.add("hidden");
+      renderAppsUI();
     }
 
     initStatus();
@@ -1021,11 +1684,14 @@
 
     // Start background scan
     async function startScan() {
+      stopPreviewAudio();
       const stepSeconds = parseInt(document.getElementById("stepSelect").value, 10);
       removedKeys.clear();
+      expandedMoreRows.clear();
       currentSongs = [];
+      currentSourceUrl = "";
       renderSongs();
-      document.getElementById("spotifyResultBox").classList.add("hidden");
+      document.getElementById("playlistResultBox").classList.add("hidden");
       document.getElementById("youtubeFallbackBox").classList.add("hidden");
       setBusy(true);
 
@@ -1034,6 +1700,7 @@
         if (currentMode === "url") {
           const url = document.getElementById("urlInput").value.trim();
           if (!url) { alert("Please paste a nonstop mix link first."); setBusy(false); return; }
+          currentSourceUrl = url;
           response = await fetch(`${API_BASE}/api/scan/url`, {
             method: "POST",
             credentials: "include",
@@ -1060,13 +1727,18 @@
         document.getElementById("progressCard").classList.remove("hidden");
         document.getElementById("resultsCard").classList.remove("hidden");
         document.getElementById("cancelBtn").classList.remove("hidden");
+        document.getElementById("playlistNameInput").value = "";
 
         if (pollTimer) clearInterval(pollTimer);
         startSmoothCountdown();
         pollJobStatus();
         pollTimer = setInterval(pollJobStatus, 1500);
       } catch (err) {
-        alert(err.message.includes("Failed to fetch") ? "Scanner is offline. Double-click 'Start Nonstop Song Finder.bat' to start the backend, then reload." : err.message);
+        alert(
+          err.message.includes("Failed to fetch")
+            ? "Scanner is offline. Run 'python server.py' in the MinorTools folder to start the backend, then reload."
+            : err.message
+        );
         initStatus();
         setBusy(false);
       }
@@ -1080,8 +1752,12 @@
         const job = await res.json();
 
         currentSourceName = job.source_name || "Nonstop Mix";
+        if (job.source_url) currentSourceUrl = job.source_url;
+
         const plInput = document.getElementById("playlistNameInput");
-        if (!plInput.value) plInput.value = currentSourceName;
+        if (!plInput.value && currentSourceName && !currentSourceName.startsWith("http")) {
+          plInput.value = currentSourceName;
+        }
 
         document.getElementById("statusText").textContent = job.message;
         document.getElementById("sourceLabel").textContent =
@@ -1112,12 +1788,12 @@
           stopSmoothCountdown();
           document.getElementById("cancelBtn").classList.add("hidden");
           document.getElementById("youtubeFallbackBox").classList.toggle("hidden", !job.fallback_upload);
+          if (!plInput.value) plInput.value = currentSourceName;
           setBusy(false);
         }
       } catch (err) {}
     }
 
-    // One-click helper to switch straight to Upload Audio when YouTube blocks a cloud IP
     function switchToUploadFallback() {
       switchMode("file");
       document.getElementById("youtubeFallbackBox").classList.add("hidden");
@@ -1128,6 +1804,88 @@
       if (!currentJobId) return;
       await fetch(`${API_BASE}/api/jobs/${currentJobId}/cancel`, { method: "POST", credentials: "include" });
       document.getElementById("statusText").textContent = "Stopping scan...";
+    }
+
+    // --- Per-Song Deep Links, Source Timestamp Jump & 30s Preview ---
+
+    function parseTimestampToSeconds(ts) {
+      if (!ts) return 0;
+      const parts = String(ts).trim().split(":").map((n) => parseInt(n, 10) || 0);
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      return parts[0] || 0;
+    }
+
+    function buildSourceTimestampUrl(ts) {
+      if (!currentSourceUrl) return "";
+      const secs = parseTimestampToSeconds(ts);
+      try {
+        const u = new URL(currentSourceUrl);
+        const host = u.hostname.toLowerCase();
+        if (host.includes("youtube.com") || host.includes("youtu.be")) {
+          u.searchParams.set("t", `${secs}s`);
+          return u.toString();
+        }
+        if (host.includes("soundcloud.com")) {
+          return `${currentSourceUrl.split("#")[0]}#t=${ts}`;
+        }
+      } catch (e) {}
+      return "";
+    }
+
+    function buildSongSearchQuery(song) {
+      const artist = (song.artist && song.artist !== "Unknown Artist") ? song.artist.trim() : "";
+      const title = (song.title || "").trim();
+      return artist ? `${artist} ${title}` : title;
+    }
+
+    function getSongThirdPartyLinks(song) {
+      const q = encodeURIComponent(buildSongSearchQuery(song));
+      return {
+        spotify: song.spotify_url || `https://open.spotify.com/search/${q}`,
+        youtubeMusic: `https://music.youtube.com/search?q=${q}`,
+        appleMusic: song.apple_music_url || `https://music.apple.com/us/search?term=${q}`,
+        youtube: `https://www.youtube.com/results?search_query=${q}`,
+        soundcloud: `https://soundcloud.com/search/sounds?q=${q}`,
+        deezer: song.deezer_url || `https://www.deezer.com/search/${q}`,
+        tidal: `https://listen.tidal.com/search?q=${q}`,
+        beatport: `https://www.beatport.com/search?q=${q}`,
+      };
+    }
+
+    function togglePreviewAudio(url) {
+      if (!url) return;
+      if (previewAudio && playingPreviewUrl === url) {
+        stopPreviewAudio();
+        renderSongs();
+        return;
+      }
+      stopPreviewAudio();
+      previewAudio = new Audio(url);
+      previewAudio.volume = 0.85;
+      playingPreviewUrl = url;
+      previewAudio.addEventListener("ended", () => {
+        playingPreviewUrl = "";
+        renderSongs();
+      });
+      previewAudio.play().catch(() => {
+        playingPreviewUrl = "";
+      });
+      renderSongs();
+    }
+
+    function stopPreviewAudio() {
+      if (previewAudio) {
+        previewAudio.pause();
+        previewAudio = null;
+      }
+      playingPreviewUrl = "";
+    }
+
+    function toggleMoreApps(idx) {
+      if (expandedMoreRows.has(idx)) expandedMoreRows.delete(idx);
+      else expandedMoreRows.add(idx);
+      renderSongs();
     }
 
     function renderSongs() {
@@ -1142,21 +1900,61 @@
       }
 
       emptyEl.classList.add("hidden");
-      listEl.innerHTML = currentSongs.map((song, idx) => `
-        <li class="song-item">
-          <div class="song-left">
-            <span class="song-num">${String(idx + 1).padStart(2, "0")}</span>
-            <div class="song-info">
-              <div class="song-title">${escapeHtml(song.title)}</div>
-              <div class="song-artist">${escapeHtml(song.artist)}</div>
+      listEl.innerHTML = currentSongs.map((song, idx) => {
+        const links = getSongThirdPartyLinks(song);
+        const tsUrl = buildSourceTimestampUrl(song.timestamp);
+        const isPlaying = Boolean(song.preview_url && playingPreviewUrl === song.preview_url);
+        const showMore = expandedMoreRows.has(idx);
+
+        const artHtml = `
+          <div class="song-art-wrap" title="${song.preview_url ? "Click to play 30s preview" : escapeHtml(song.album || song.title)}">
+            ${song.artwork_url ? `<img src="${escapeHtml(song.artwork_url)}" alt="" loading="lazy" />` : "&#9835;"}
+            ${song.preview_url ? `<button class="preview-play-btn${isPlaying ? " playing" : ""}" onclick="togglePreviewAudio('${escapeJsAttr(song.preview_url)}')" title="${isPlaying ? "Pause preview" : "Play 30s audio preview"}">${isPlaying ? "&#10074;&#10074;" : "&#9654;"}</button>` : ""}
+          </div>
+        `;
+
+        const tsBadge = tsUrl
+          ? `<a class="time-badge" href="${escapeHtml(tsUrl)}" target="_blank" rel="noopener" title="Jump to ${escapeHtml(song.timestamp)} in source mix">${escapeHtml(song.timestamp)} &nearr;</a>`
+          : `<span class="time-badge">${escapeHtml(song.timestamp)}</span>`;
+
+        const subtitleParts = [song.artist || "Unknown Artist"];
+        if (song.album) subtitleParts.push(song.album);
+
+        return `
+          <li class="song-item">
+            <div class="song-main-row">
+              <div class="song-left">
+                <span class="song-num">${String(idx + 1).padStart(2, "0")}</span>
+                ${artHtml}
+                <div class="song-info">
+                  <div class="song-title">${escapeHtml(song.title)}</div>
+                  <div class="song-artist">${escapeHtml(subtitleParts.join(" · "))}</div>
+                </div>
+              </div>
+              <div class="song-right">
+                ${tsBadge}
+                <button class="remove-btn" title="Remove song" onclick="removeSong(${idx})">&times;</button>
+              </div>
             </div>
-          </div>
-          <div class="song-right">
-            <span class="time-badge">${escapeHtml(song.timestamp)}</span>
-            <button class="remove-btn" title="Remove song" onclick="removeSong(${idx})">&times;</button>
-          </div>
-        </li>
-      `).join("");
+
+            <div class="song-links-row">
+              <a class="app-link-pill" href="${escapeHtml(links.spotify)}" target="_blank" rel="noopener" title="Open on Spotify">Spotify &nearr;</a>
+              <a class="app-link-pill" href="${escapeHtml(links.youtubeMusic)}" target="_blank" rel="noopener" title="Open on YouTube Music">YT Music &nearr;</a>
+              <a class="app-link-pill${song.apple_music_url ? " direct" : ""}" href="${escapeHtml(links.appleMusic)}" target="_blank" rel="noopener" title="${song.apple_music_url ? "Direct Apple Music track" : "Search on Apple Music"}">Apple Music &nearr;</a>
+              <a class="app-link-pill" href="${escapeHtml(links.youtube)}" target="_blank" rel="noopener" title="Open on YouTube">YouTube &nearr;</a>
+              <button class="app-link-pill" type="button" onclick="toggleMoreApps(${idx})" title="SoundCloud, Deezer, TIDAL & Beatport">${showMore ? "Less" : "More apps +"}</button>
+              ${showMore ? `
+                <span class="more-apps-group">
+                  <a class="app-link-pill" href="${escapeHtml(links.soundcloud)}" target="_blank" rel="noopener">SoundCloud &nearr;</a>
+                  <a class="app-link-pill${song.deezer_url ? " direct" : ""}" href="${escapeHtml(links.deezer)}" target="_blank" rel="noopener">Deezer &nearr;</a>
+                  <a class="app-link-pill" href="${escapeHtml(links.tidal)}" target="_blank" rel="noopener">TIDAL &nearr;</a>
+                  <a class="app-link-pill" href="${escapeHtml(links.beatport)}" target="_blank" rel="noopener">Beatport &nearr;</a>
+                </span>
+              ` : ""}
+            </div>
+          </li>
+        `;
+      }).join("");
     }
 
     function removeSong(idx) {
@@ -1167,128 +1965,386 @@
       renderSongs();
     }
 
+    // --- Universal & DJ Software Playlist Exports (.TXT, .CSV, .M3U8, .CUE, .XSPF) ---
+
     function copyPlaylist() {
       if (currentSongs.length === 0) return;
-      const text = currentSongs.map((s, i) => `${i + 1}. ${s.artist} - ${s.title} [${s.timestamp}]`).join("\n");
+      const text = currentSongs
+        .map((s, i) => {
+          const prefix = s.artist && s.artist !== "Unknown Artist" ? `${s.artist} - ${s.title}` : s.title;
+          return `${i + 1}. ${prefix} [${s.timestamp}]`;
+        })
+        .join("\n");
       navigator.clipboard.writeText(text).then(() => alert("Tracklist copied to clipboard!"));
+    }
+
+    function formatCueIndexTime(ts) {
+      // Standard CUE sheet INDEX 01 format is MM:SS:FF where MM can exceed 60 for 1h+ mixes
+      const totalSecs = parseTimestampToSeconds(ts);
+      const totalMins = Math.floor(totalSecs / 60);
+      const remSecs = totalSecs % 60;
+      return `${String(totalMins).padStart(2, "0")}:${String(remSecs).padStart(2, "0")}:00`;
     }
 
     function downloadPlaylist(format) {
       if (currentSongs.length === 0) return;
       const safeName = currentSourceName.replace(/[^a-z0-9-_ ]/gi, "").trim() || "nonstop_tracklist";
       let content = "";
-      let mime = "text/plain";
+      let mime = "text/plain;charset=utf-8";
+      let ext = format;
 
       if (format === "csv") {
-        mime = "text/csv";
-        const rows = ["Number,Artist,Title,Timestamp"];
+        mime = "text/csv;charset=utf-8";
+        const rows = ["Number,Artist,Title,Timestamp,Album,ISRC"];
+        const esc = (v) => `"${String(v || "").replace(/"/g, '""')}"`;
         currentSongs.forEach((s, i) => {
-          const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
-          rows.push(`${i + 1},${esc(s.artist)},${esc(s.title)},${esc(s.timestamp)}`);
+          const artist = s.artist === "Unknown Artist" ? "" : (s.artist || "");
+          rows.push(`${i + 1},${esc(artist)},${esc(s.title)},${esc(s.timestamp)},${esc(s.album)},${esc(s.isrc)}`);
         });
         content = rows.join("\n") + "\n";
+      } else if (format === "m3u8") {
+        mime = "audio/x-mpegurl;charset=utf-8";
+        const lines = [
+          "#EXTM3U",
+          `#PLAYLIST:${currentSourceName}`,
+        ];
+        currentSongs.forEach((s) => {
+          const display = (s.artist && s.artist !== "Unknown Artist") ? `${s.artist} - ${s.title}` : s.title;
+          lines.push(`#EXTREM:Timestamp ${s.timestamp}${s.isrc ? ` | ISRC ${s.isrc}` : ""}`);
+          lines.push(`#EXTINF:-1,${display}`);
+          const ref = s.apple_music_url || s.deezer_url || `${display}.mp3`;
+          lines.push(ref);
+        });
+        content = lines.join("\n") + "\n";
+      } else if (format === "cue") {
+        // DJ Cue Sheet compatible with Rekordbox, Mixxx, VLC, Foobar2000 & Audacity
+        const q = (v) => `"${String(v || "").replace(/"/g, "'")}"`;
+        const audioFileName = selectedFile ? selectedFile.name : `${safeName}.mp3`;
+        const lines = [
+          `REM COMMENT "Generated by Nonstop Finder"`,
+          `TITLE ${q(currentSourceName)}`,
+          `PERFORMER "Various Artists"`,
+          `FILE ${q(audioFileName)} MP3`,
+        ];
+        currentSongs.forEach((s, i) => {
+          const trackNo = String(i + 1).padStart(2, "0");
+          const performer = (s.artist && s.artist !== "Unknown Artist") ? s.artist : "Unknown Artist";
+          lines.push(`  TRACK ${trackNo} AUDIO`);
+          lines.push(`    TITLE ${q(s.title)}`);
+          lines.push(`    PERFORMER ${q(performer)}`);
+          if (s.isrc) lines.push(`    ISRC ${s.isrc}`);
+          lines.push(`    INDEX 01 ${formatCueIndexTime(s.timestamp)}`);
+        });
+        content = lines.join("\n") + "\n";
+      } else if (format === "xspf") {
+        mime = "application/xspf+xml;charset=utf-8";
+        const xmlEsc = (v) =>
+          String(v || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        const tracksXml = currentSongs.map((s, i) => `
+    <track>
+      <trackNum>${i + 1}</trackNum>
+      <title>${xmlEsc(s.title)}</title>
+      <creator>${xmlEsc(s.artist === "Unknown Artist" ? "" : s.artist)}</creator>
+      ${s.album ? `<album>${xmlEsc(s.album)}</album>` : ""}
+      <annotation>Timestamp: ${xmlEsc(s.timestamp)}</annotation>
+      ${s.artwork_url ? `<image>${xmlEsc(s.artwork_url)}</image>` : ""}
+    </track>`).join("");
+        content = `<?xml version="1.0" encoding="UTF-8"?>
+<playlist version="1" xmlns="http://xspf.org/ns/0/">
+  <title>${xmlEsc(currentSourceName)}</title>${tracksXml}
+</playlist>\n`;
       } else {
         const lines = [`# Tracklist from: ${currentSourceName}`, `# Total songs: ${currentSongs.length}`, ""];
-        currentSongs.forEach((s, i) => lines.push(`${i + 1}. ${s.artist} - ${s.title} [${s.timestamp}]`));
+        currentSongs.forEach((s, i) => {
+          const display = (s.artist && s.artist !== "Unknown Artist") ? `${s.artist} - ${s.title}` : s.title;
+          lines.push(`${i + 1}. ${display} [${s.timestamp}]`);
+        });
         content = lines.join("\n") + "\n";
       }
 
       const blob = new Blob([content], { type: mime });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
-      link.download = `${safeName}.${format}`;
+      link.download = `${safeName}.${ext}`;
       link.click();
       URL.revokeObjectURL(link.href);
     }
 
-    // --- Consent-First Spotify Connection & Data Deletion ---
+    function openQuickTransferModal() {
+      document.getElementById("quickTransferModal").classList.remove("hidden");
+    }
 
-    async function openSpotifyConsentModal() {
-      await checkSpotifyStatus();
+    function launchExternalImporter(targetUrl) {
+      if (currentSongs.length > 0) {
+        const cleanLines = currentSongs
+          .map((s) => (s.artist && s.artist !== "Unknown Artist" ? `${s.artist} - ${s.title}` : s.title))
+          .join("\n");
+        navigator.clipboard.writeText(cleanLines).catch(() => {});
+      }
+      window.open(targetUrl, "_blank", "noopener");
+    }
+
+    // --- Connected Apps Hub, Consent-First OAuth & Apple MusicKit JS ---
+
+    async function openAppsModal(providerId) {
+      if (providerId && PROVIDERS_META[providerId]) {
+        activeModalProvider = providerId;
+      }
+      await checkAppsStatus();
       document.getElementById("consentCheckbox").checked = false;
-      document.getElementById("proceedSpotifyBtn").disabled = true;
+      renderModalProviderDetails();
+      document.getElementById("appsModal").classList.remove("hidden");
+    }
+
+    function selectModalProvider(providerId) {
+      if (!PROVIDERS_META[providerId]) return;
+      activeModalProvider = providerId;
+      document.getElementById("consentCheckbox").checked = false;
+      document.getElementById("modalClientId").value = "";
+      document.getElementById("modalClientSecret").value = "";
+      document.getElementById("modalDeveloperToken").value = "";
+      renderModalProviderDetails();
+    }
+
+    function renderModalProviderDetails() {
+      const grid = document.getElementById("modalAppGrid");
+      if (!grid) return;
+
+      grid.innerHTML = PROVIDER_ORDER.map((pid) => {
+        const meta = PROVIDERS_META[pid];
+        const st = appsState[pid] || {};
+        const active = pid === activeModalProvider ? " active" : "";
+        let statusText = "Setup keys";
+        let dotStyle = "background:#64748b;";
+        if (st.connected) {
+          statusText = st.user_name || "Connected";
+          dotStyle = "background:var(--mint);box-shadow:0 0 6px rgba(52,211,153,0.8);";
+        } else if (st.configured) {
+          statusText = "Ready to sign in";
+          dotStyle = "background:var(--amber);";
+        }
+        return `<button type="button" class="modal-app-btn${active}" onclick="selectModalProvider('${pid}')">
+          <div class="modal-app-name">
+            <span>${escapeHtml(meta.name)}</span>
+            <span class="chip-dot" style="${dotStyle}"></span>
+          </div>
+          <div class="modal-app-sub">${escapeHtml(statusText)}</div>
+        </button>`;
+      }).join("");
+
+      const meta = PROVIDERS_META[activeModalProvider];
+      const st = appsState[activeModalProvider] || {};
+
+      document.getElementById("modalProviderHeading").textContent = `${meta.name} Integration`;
+      document.getElementById("modalScopeNote").textContent = meta.scopeNote;
+      document.getElementById("spotifyBeneficiaryLine").classList.toggle("hidden", activeModalProvider !== "spotify");
+
+      // Local Developer Keys section
+      const needsKeys = !st.managed_by_env && !st.configured && !st.connected;
+      document.getElementById("localKeysSection").classList.toggle("hidden", !needsKeys);
+      document.getElementById("keysProviderName").textContent = meta.name;
+      document.getElementById("keysDashboardLink").href = meta.dashboardUrl;
+
+      const isApple = meta.authType === "musickit";
+      document.getElementById("oauthKeyFields").classList.toggle("hidden", isApple);
+      document.getElementById("appleKeyFields").classList.toggle("hidden", !isApple);
+      document.getElementById("redirectBoxWrap").classList.toggle("hidden", isApple);
+      document.getElementById("redirectUriWrap").classList.toggle("hidden", isApple);
       document.getElementById("modalRedirectUri").textContent =
-        spotifyState.redirect_uri || `${API_BASE}/api/spotify/callback`;
+        st.redirect_uri || `${API_BASE}/api/apps/${activeModalProvider}/callback`;
 
-      const showLocalKeys = !spotifyState.managed_by_env && !spotifyState.configured;
-      document.getElementById("localKeysSection").classList.toggle("hidden", !showLocalKeys);
-      document.getElementById("connectedAccountInfo").classList.toggle("hidden", !spotifyState.connected);
-      document.getElementById("connectedUserName").textContent = spotifyState.user_name || "Spotify User";
-      document.getElementById("proceedSpotifyBtn").classList.toggle("hidden", spotifyState.connected);
+      // Connected info vs Consent flow
+      document.getElementById("connectedAccountInfo").classList.toggle("hidden", !st.connected);
+      document.getElementById("connectedProviderLabel").textContent = meta.name;
+      document.getElementById("connectedUserName").textContent = st.user_name || "Connected User";
 
-      document.getElementById("consentModal").classList.remove("hidden");
+      document.getElementById("consentCheckWrap").classList.toggle("hidden", Boolean(st.connected));
+      document.getElementById("consentProviderName").textContent = meta.name;
+
+      const proceedBtn = document.getElementById("proceedConnectBtn");
+      proceedBtn.classList.toggle("hidden", Boolean(st.connected));
+      proceedBtn.textContent = `Continue to ${meta.shortName}`;
+      updateConsentButton();
+    }
+
+    function copyRedirectUri() {
+      const uri = document.getElementById("modalRedirectUri").textContent.trim();
+      if (!uri) return;
+      navigator.clipboard.writeText(uri).then(() => alert("Redirect URI copied!"));
     }
 
     function updateConsentButton() {
-      document.getElementById("proceedSpotifyBtn").disabled = !document.getElementById("consentCheckbox").checked;
+      const cb = document.getElementById("consentCheckbox");
+      const btn = document.getElementById("proceedConnectBtn");
+      if (cb && btn) btn.disabled = !cb.checked;
     }
 
-    async function proceedToSpotifyLogin() {
+    function loadAppleMusicKitScript() {
+      return new Promise((resolve, reject) => {
+        if (window.MusicKit) return resolve(window.MusicKit);
+        const script = document.createElement("script");
+        script.src = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
+        script.async = true;
+        script.onload = () => {
+          if (window.MusicKit) resolve(window.MusicKit);
+          else document.addEventListener("musickitloaded", () => resolve(window.MusicKit), { once: true });
+        };
+        script.onerror = () => reject(new Error("Could not load Apple MusicKit JS."));
+        document.head.appendChild(script);
+      });
+    }
+
+    async function proceedToProviderLogin() {
       if (!document.getElementById("consentCheckbox").checked) return;
+      const pid = activeModalProvider;
+      const meta = PROVIDERS_META[pid];
+      const st = appsState[pid] || {};
+      const btn = document.getElementById("proceedConnectBtn");
 
-      // Save local keys first if running locally and not yet configured
-      if (!spotifyState.managed_by_env && !spotifyState.configured) {
-        const client_id = document.getElementById("modalClientId").value.trim();
-        const client_secret = document.getElementById("modalClientSecret").value.trim();
-        if (!client_id || !client_secret) {
-          alert("Please enter your Spotify Client ID and Client Secret first.");
+      try {
+        btn.disabled = true;
+        btn.textContent = "Connecting...";
+
+        // Step 1: Save local developer credentials if not yet configured
+        if (!st.managed_by_env && !st.configured) {
+          let payload;
+          if (meta.authType === "musickit") {
+            const developer_token = document.getElementById("modalDeveloperToken").value.trim();
+            if (!developer_token) {
+              alert("Please paste your Apple MusicKit Developer Token (JWT) first.");
+              return;
+            }
+            payload = { developer_token };
+          } else {
+            const client_id = document.getElementById("modalClientId").value.trim();
+            const client_secret = document.getElementById("modalClientSecret").value.trim();
+            if (!client_id || !client_secret) {
+              alert(`Please enter your ${meta.name} Client ID and Client Secret first.`);
+              return;
+            }
+            payload = {
+              client_id,
+              client_secret,
+              redirect_uri: st.redirect_uri || "",
+            };
+          }
+
+          const setupRes = await fetch(`${API_BASE}/api/apps/${pid}/setup`, {
+            method: "POST",
+            credentials: "include",
+            headers: apiHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(payload),
+          });
+          if (!setupRes.ok) {
+            const err = await setupRes.json().catch(() => ({}));
+            throw new Error(err.detail || `Could not save ${meta.name} developer credentials.`);
+          }
+        }
+
+        // Step 2A: Apple MusicKit JS browser authorization
+        if (meta.authType === "musickit") {
+          const tokRes = await fetch(`${API_BASE}/api/apps/apple_music/developer-token?consent=accepted`, {
+            credentials: "include",
+            headers: apiHeaders(),
+          });
+          const tokData = await tokRes.json();
+          if (!tokRes.ok) throw new Error(tokData.detail || "Apple Music Developer Token not available.");
+
+          const MusicKit = await loadAppleMusicKitScript();
+          await MusicKit.configure({
+            developerToken: tokData.developer_token,
+            app: { name: "Nonstop Finder", build: "2.0.0" },
+          });
+          const music = MusicKit.getInstance();
+          const musicUserToken = await music.authorize();
+          if (!musicUserToken) throw new Error("Apple Music authorization was cancelled.");
+
+          const connectRes = await fetch(`${API_BASE}/api/apps/apple_music/connect`, {
+            method: "POST",
+            credentials: "include",
+            headers: apiHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ music_user_token: musicUserToken, consent: "accepted" }),
+          });
+          const connectData = await connectRes.json();
+          if (!connectRes.ok) throw new Error(connectData.detail || "Could not verify Apple Music session.");
+
+          if (connectData.session_id) {
+            localSessionId = connectData.session_id;
+            sessionStorage.setItem("nf_session_id", localSessionId);
+          }
+          selectedExportProvider = "apple_music";
+          await checkAppsStatus();
+          closeModal("appsModal");
           return;
         }
-        const res = await fetch(`${API_BASE}/api/spotify/setup`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            client_id,
-            client_secret,
-            redirect_uri: `${API_BASE}/api/spotify/callback`,
-          }),
-        });
-        if (!res.ok) {
-          const err = await res.json();
-          alert(err.detail || "Could not save Spotify keys.");
-          return;
-        }
+
+        // Step 2B: Standard OAuth 2.0 / PKCE popup flow
+        const sessionParam = localSessionId ? `&sid=${encodeURIComponent(localSessionId)}` : "";
+        window.open(`${API_BASE}/api/apps/${pid}/login?consent=accepted${sessionParam}`, "_blank");
+
+        const timer = setInterval(async () => {
+          await checkAppsStatus();
+          if (appsState[pid] && appsState[pid].connected) {
+            clearInterval(timer);
+            selectedExportProvider = pid;
+            renderAppsUI();
+            closeModal("appsModal");
+          }
+        }, 2000);
+        setTimeout(() => clearInterval(timer), 120000);
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = !document.getElementById("consentCheckbox").checked;
+        btn.textContent = `Continue to ${meta.shortName}`;
       }
-
-      // Open Spotify OAuth with explicit consent flag
-      window.open(`${API_BASE}/api/spotify/login?consent=accepted`, "_blank");
-      const timer = setInterval(async () => {
-        await checkSpotifyStatus();
-        if (spotifyState.connected) {
-          clearInterval(timer);
-          closeModal("consentModal");
-        }
-      }, 2000);
-      setTimeout(() => clearInterval(timer), 120000);
     }
 
-    async function disconnectSpotify() {
-      await fetch(`${API_BASE}/api/spotify/disconnect`, {
+    async function disconnectProvider(providerId) {
+      const pid = providerId || selectedExportProvider;
+      const meta = PROVIDERS_META[pid];
+      await fetch(`${API_BASE}/api/apps/${pid}/disconnect`, {
+        method: "POST",
+        credentials: "include",
+        headers: apiHeaders(),
+      });
+      await checkAppsStatus();
+      alert(`Disconnected ${meta ? meta.name : pid}! Your temporary session tokens for this app have been permanently deleted.`);
+    }
+
+    async function disconnectAllProviders() {
+      await fetch(`${API_BASE}/api/apps/disconnect-all`, {
         method: "POST",
         credentials: "include",
         headers: apiHeaders(),
       });
       localSessionId = "";
       sessionStorage.removeItem("nf_session_id");
-      await checkSpotifyStatus();
-      closeModal("consentModal");
-      alert("Disconnected! All your Spotify session data has been permanently deleted.");
+      await checkAppsStatus();
+      closeModal("appsModal");
+      alert("Disconnected all apps! All temporary session data has been permanently erased.");
     }
 
-    async function createSpotifyPlaylist() {
+    async function createProviderPlaylist() {
       if (currentSongs.length === 0) return;
+      const pid = selectedExportProvider;
+      const meta = PROVIDERS_META[pid];
       const btn = document.getElementById("createPlaylistBtn");
-      const box = document.getElementById("spotifyResultBox");
+      const box = document.getElementById("playlistResultBox");
+
       btn.disabled = true;
-      btn.textContent = "Saving...";
+      btn.textContent = `Saving to ${meta.shortName}...`;
       box.classList.add("hidden");
 
       try {
         const name = document.getElementById("playlistNameInput").value.trim() || currentSourceName;
         const isPublic = document.getElementById("playlistVisibility").value === "true";
 
-        const res = await fetch(`${API_BASE}/api/spotify/create-playlist`, {
+        const res = await fetch(`${API_BASE}/api/apps/${pid}/create-playlist`, {
           method: "POST",
           credentials: "include",
           headers: apiHeaders({ "Content-Type": "application/json" }),
@@ -1296,10 +2352,15 @@
         });
 
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Could not create Spotify playlist.");
+        if (!res.ok) throw new Error(data.detail || `Could not create ${meta.name} playlist.`);
 
-        let html = `Saved <b>${data.added_count}</b> tracks to Spotify! `;
-        if (data.playlist_url) html += `<a href="${data.playlist_url}" target="_blank">Open Playlist &rarr;</a>`;
+        let html = `Saved <b>${data.added_count}</b> tracks to <b>${escapeHtml(meta.name)}</b>! `;
+        if (data.playlist_url) {
+          html += `<a href="${escapeHtml(data.playlist_url)}" target="_blank" rel="noopener">Open in ${escapeHtml(meta.name)} &rarr;</a>`;
+        }
+        if (data.secondary_url) {
+          html += `<a href="${escapeHtml(data.secondary_url)}" target="_blank" rel="noopener">${escapeHtml(data.secondary_label || "Open Alternate Link")} &rarr;</a>`;
+        }
         if (data.not_found && data.not_found.length > 0) {
           html += `<div style="color:var(--muted);font-size:0.8rem;margin-top:4px;">Not matched (${data.not_found.length}): ${escapeHtml(data.not_found.join(", "))}</div>`;
         }
@@ -1309,7 +2370,7 @@
         alert(err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Save to Spotify";
+        btn.textContent = `Save to ${meta.shortName}`;
       }
     }
 
@@ -1323,21 +2384,21 @@
         body.innerHTML = `
           <p>By using Nonstop Finder, you agree to the following terms:</p>
           <ul>
-            <li><b>Personal Use Only:</b> Nonstop Finder is provided for personal, non-commercial use to identify tracks in mixes and create playlists.</li>
-            <li><b>No Stream Ripping:</b> You may not use this tool to download, rip, or make permanent copies of Spotify audio content.</li>
-            <li><b>Spotify Third-Party Beneficiary:</b> When you choose to connect your Spotify account, you agree that Spotify AB is a third-party beneficiary of this agreement and has the right to enforce these terms directly against you.</li>
-            <li><b>No Warranty:</b> This tool is provided "as is" without warranties of any kind. Nonstop Finder is not affiliated with or endorsed by Spotify.</li>
+            <li><b>Personal Use Only:</b> Nonstop Finder is provided for personal, non-commercial use to identify tracks in mixes and export playlists to authorized music services.</li>
+            <li><b>No Stream Ripping:</b> You may not use this tool to download, rip, or make permanent copies of streaming audio content from Spotify, Apple Music, YouTube Music, Deezer, or TIDAL.</li>
+            <li><b>Platform Terms &amp; Third-Party Beneficiaries:</b> Connecting YouTube/Google is subject to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener" style="color:var(--mint);">YouTube Terms of Service</a>. When connecting Spotify, you agree that Spotify AB is a third-party beneficiary of this agreement and has the right to enforce these terms directly against you.</li>
+            <li><b>No Warranty:</b> This tool is provided "as is" without warranties of any kind and is not affiliated with or endorsed by any third-party music service.</li>
           </ul>
         `;
       } else if (type === "privacy") {
         title.textContent = "Privacy Policy & Cookie Notice";
         body.innerHTML = `
-          <p>We follow strict data-minimization and GDPR principles:</p>
+          <p>We follow strict data-minimization and GDPR principles across all connected third-party apps:</p>
           <ul>
-            <li><b>What we collect:</b> Only your temporary Spotify OAuth token, user ID, and display name when you explicitly choose to connect Spotify.</li>
-            <li><b>Cookies:</b> We use a single strictly necessary <code>HttpOnly</code> session cookie to keep you signed in during your visit. No tracking or advertising cookies are used.</li>
-            <li><b>No Storage or AI Training:</b> Uploaded mixes are deleted immediately after scanning. Spotify content is never cached in a database, sold, shared with ad networks, or used for AI/ML training.</li>
-            <li><b>Your Right to Delete:</b> Click <b>Disconnect Spotify &amp; Delete Data</b> at any time to immediately and permanently delete all your session data.</li>
+            <li><b>What we collect:</b> Only temporary OAuth / MusicKit tokens and your display name or account ID when you explicitly consent to connect a third-party music account.</li>
+            <li><b>Cookies:</b> A single strictly necessary <code>HttpOnly</code> session cookie keeps your temporary session active for up to 6 hours. No tracking or advertising cookies are used.</li>
+            <li><b>No Storage or AI Training:</b> Uploaded mixes and sample clips are deleted immediately after scanning. Third-party catalog data is never stored in a database, sold, shared with ad networks, or used for AI/ML training.</li>
+            <li><b>Your Right to Revoke &amp; Delete:</b> Click <b>Disconnect</b> on any app (or <b>Disconnect All Apps &amp; Delete Data</b>) at any time for instant permanent deletion. You may also revoke Google/YouTube access at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener" style="color:var(--mint);">Google Security Settings</a>.</li>
           </ul>
         `;
       } else {
@@ -1359,12 +2420,2227 @@
     }
 
     function escapeHtml(str) {
-      return String(str)
+      return String(str ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
     }
+
+    function escapeJsAttr(str) {
+      return String(str ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+  </script>
+
+  <!-- =====================================================================
+       4. PYTHON BACKEND (Auto-mounted by `server.py`)
+       Top-level imports use Python's standard library ONLY so the backend
+       mounts cleanly in BOTH full FastAPI mode and zero-dependency stdlib mode!
+       ===================================================================== -->
+  <script type="text/x-python" id="tool-backend">
+"""
+Nonstop Finder — Multi-App OAuth, Catalog Enrichment & Mix Scanner Backend
+--------------------------------------------------------------------------
+Mounted automatically by `server.py` via `register_routes(app)` (FastAPI)
+and `handle_stdlib_request(...)` (zero-dependency stdlib fallback).
+
+Supported Third-Party App Connections:
+  1. Spotify        (OAuth 2.0 + PKCE, playlist-modify-public/private)
+  2. YouTube Music  (Google OAuth 2.0 + PKCE, YouTube Data API v3 playlists)
+  3. Apple Music    (MusicKit JS v3 + Apple Music API /v1/me/library/playlists)
+  4. SoundCloud     (SoundCloud OAuth 2.1 + PKCE, /playlists API)
+  5. Deezer         (Deezer OAuth 2.0, /user/me/playlists API)
+  6. TIDAL          (TIDAL Developer OAuth 2.1 + PKCE, OpenAPI v2 playlists)
+"""
+
+import asyncio
+import base64
+import datetime
+import hashlib
+import html as html_lib
+import http.cookies
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+
+# Local developer credentials directory in user AppData (keeps MinorTools folder clean)
+APP_DATA_DIR = Path(os.environ.get("APPDATA") or Path.home()) / "NonstopFinder"
+MULTI_APP_CONFIG_FILE = APP_DATA_DIR / "third_party_app_keys.json"
+LEGACY_SPOTIFY_CONFIG_FILE = APP_DATA_DIR / "spotify_app_keys.json"
+
+SESSION_COOKIE_NAME = "nf_session"
+SESSION_MAX_AGE_SECONDS = 60 * 60 * 6  # Auto-expire temporary sessions after 6 hours
+
+
+# =============================================================================
+# 1. PROVIDER DEFINITIONS & IN-MEMORY STORES
+# =============================================================================
+
+PROVIDER_SPECS: Dict[str, Dict[str, Any]] = {
+    "spotify": {
+        "label": "Spotify",
+        "auth_type": "oauth2",
+        "env_id": ("SPOTIFY_CLIENT_ID",),
+        "env_secret": ("SPOTIFY_CLIENT_SECRET",),
+        "env_redirect": ("SPOTIFY_REDIRECT_URI",),
+        "callback_path": "/api/spotify/callback",
+        "authorize_url": "https://accounts.spotify.com/authorize",
+        "token_url": "https://accounts.spotify.com/api/token",
+        "scope": "playlist-modify-public playlist-modify-private",
+        "use_pkce": True,
+    },
+    "youtube": {
+        "label": "YouTube Music",
+        "auth_type": "oauth2",
+        "env_id": ("YOUTUBE_CLIENT_ID", "GOOGLE_CLIENT_ID"),
+        "env_secret": ("YOUTUBE_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET"),
+        "env_redirect": ("YOUTUBE_REDIRECT_URI",),
+        "callback_path": "/api/apps/youtube/callback",
+        "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
+        "token_url": "https://oauth2.googleapis.com/token",
+        "scope": "https://www.googleapis.com/auth/youtube",
+        "use_pkce": True,
+    },
+    "apple_music": {
+        "label": "Apple Music",
+        "auth_type": "musickit",
+        "env_token": ("APPLE_MUSIC_DEVELOPER_TOKEN",),
+        "callback_path": "",
+    },
+    "soundcloud": {
+        "label": "SoundCloud",
+        "auth_type": "oauth2",
+        "env_id": ("SOUNDCLOUD_CLIENT_ID",),
+        "env_secret": ("SOUNDCLOUD_CLIENT_SECRET",),
+        "env_redirect": ("SOUNDCLOUD_REDIRECT_URI",),
+        "callback_path": "/api/apps/soundcloud/callback",
+        "authorize_url": "https://secure.soundcloud.com/authorize",
+        "token_url": "https://secure.soundcloud.com/oauth/token",
+        "scope": "",
+        "use_pkce": True,
+    },
+    "deezer": {
+        "label": "Deezer",
+        "auth_type": "oauth2",
+        "env_id": ("DEEZER_APP_ID", "DEEZER_CLIENT_ID"),
+        "env_secret": ("DEEZER_SECRET_KEY", "DEEZER_CLIENT_SECRET"),
+        "env_redirect": ("DEEZER_REDIRECT_URI",),
+        "callback_path": "/api/apps/deezer/callback",
+        "authorize_url": "https://connect.deezer.com/oauth/auth.php",
+        "token_url": "https://connect.deezer.com/oauth/access_token.php",
+        "scope": "basic_access,manage_library",
+        "use_pkce": False,
+    },
+    "tidal": {
+        "label": "TIDAL",
+        "auth_type": "oauth2",
+        "env_id": ("TIDAL_CLIENT_ID",),
+        "env_secret": ("TIDAL_CLIENT_SECRET",),
+        "env_redirect": ("TIDAL_REDIRECT_URI",),
+        "callback_path": "/api/apps/tidal/callback",
+        "authorize_url": "https://login.tidal.com/authorize",
+        "token_url": "https://auth.tidal.com/v1/oauth2/token",
+        "scope": "user.read playlists.read playlists.write",
+        "use_pkce": True,
+    },
+}
+
+# Active scan jobs (in-memory only)
+JOBS: Dict[str, Dict[str, Any]] = {}
+
+# Per-user multi-provider sessions (temporary RAM only, never persisted to disk)
+# { session_id: { "created_at": float, "providers": { provider_id: { access_token, refresh_token, expires_at, user_id, user_name, extra } } } }
+USER_SESSIONS: Dict[str, Dict[str, Any]] = {}
+
+# Short-lived OAuth CSRF & PKCE state tokens: { state_token: { session_id, provider, code_verifier, redirect_uri, created_at } }
+OAUTH_STATES: Dict[str, Dict[str, Any]] = {}
+
+
+class ApiError(Exception):
+    """Transport-agnostic HTTP error shared between FastAPI and stdlib handlers."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def cleanup_expired_sessions() -> None:
+    """Purge expired user sessions and OAuth CSRF states from memory."""
+    now = time.time()
+    for sid in [k for k, v in USER_SESSIONS.items() if (now - v.get("created_at", 0)) > SESSION_MAX_AGE_SECONDS]:
+        USER_SESSIONS.pop(sid, None)
+    for st in [k for k, v in OAUTH_STATES.items() if (now - v.get("created_at", 0)) > 600]:
+        OAUTH_STATES.pop(st, None)
+
+
+def get_or_create_session_entry(sid: str) -> Dict[str, Any]:
+    """Return the in-memory session record for `sid`, creating one if needed."""
+    cleanup_expired_sessions()
+    if sid not in USER_SESSIONS:
+        USER_SESSIONS[sid] = {"created_at": time.time(), "providers": {}}
+    return USER_SESSIONS[sid]
+
+
+# =============================================================================
+# 2. DUAL HTTP CLIENT (Uses `httpx` when installed, or stdlib `urllib.request`)
+# =============================================================================
+
+def http_request_sync(
+    method: str,
+    url: str,
+    params: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    form_data: Optional[Dict[str, Any]] = None,
+    json_data: Optional[Any] = None,
+    timeout: float = 18.0,
+) -> Tuple[int, str, Any]:
+    """Perform an outbound HTTP request using only stdlib `urllib.request`."""
+    full_url = url
+    if params:
+        clean_params = {k: v for k, v in params.items() if v is not None}
+        qs = urllib.parse.urlencode(clean_params)
+        if qs:
+            full_url = f"{url}{'&' if '?' in url else '?'}{qs}"
+
+    req_headers = {
+        "User-Agent": "NonstopFinder/2.0 (+https://github.com/MinorTools)",
+        "Accept": "application/json",
+    }
+    if headers:
+        req_headers.update(headers)
+
+    body_bytes: Optional[bytes] = None
+    if json_data is not None:
+        body_bytes = json.dumps(json_data).encode("utf-8")
+        req_headers.setdefault("Content-Type", "application/json")
+    elif form_data is not None:
+        body_bytes = urllib.parse.urlencode(form_data).encode("utf-8")
+        req_headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
+    elif method.upper() in ("POST", "PUT", "PATCH"):
+        body_bytes = b""
+
+    req = urllib.request.Request(full_url, data=body_bytes, headers=req_headers, method=method.upper())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = resp.getcode() or 200
+            raw = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as err:
+        status = err.code
+        raw = err.read().decode("utf-8", errors="replace")
+
+    parsed = None
+    if raw:
+        try:
+            parsed = json.loads(raw)
+        except Exception:
+            parsed = None
+    return status, raw, parsed
+
+
+async def http_request_async(
+    method: str,
+    url: str,
+    params: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    form_data: Optional[Dict[str, Any]] = None,
+    json_data: Optional[Any] = None,
+    timeout: float = 18.0,
+) -> Tuple[int, str, Any]:
+    """Perform an async outbound HTTP request via `httpx` if installed, else `asyncio.to_thread`."""
+    try:
+        import httpx
+
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            res = await client.request(
+                method.upper(),
+                url,
+                params=params,
+                headers=headers,
+                data=form_data,
+                json=json_data,
+            )
+            parsed = None
+            try:
+                parsed = res.json()
+            except Exception:
+                parsed = None
+            return res.status_code, res.text, parsed
+    except ImportError:
+        return await asyncio.to_thread(
+            http_request_sync, method, url, params, headers, form_data, json_data, timeout
+        )
+
+
+# =============================================================================
+# 3. CREDENTIAL MANAGEMENT (Environment Variables First, AppData Fallback)
+# =============================================================================
+
+def _first_env(names: Tuple[str, ...]) -> str:
+    for name in names:
+        val = os.environ.get(name, "").strip()
+        if val:
+            return val
+    return ""
+
+
+def _load_local_app_configs() -> Dict[str, Dict[str, str]]:
+    """Load saved local developer credentials from AppData (including legacy Spotify file)."""
+    data: Dict[str, Dict[str, str]] = {}
+    if LEGACY_SPOTIFY_CONFIG_FILE.exists():
+        try:
+            sp = json.loads(LEGACY_SPOTIFY_CONFIG_FILE.read_text(encoding="utf-8"))
+            if isinstance(sp, dict):
+                data["spotify"] = {k: str(v).strip() for k, v in sp.items() if v}
+        except Exception:
+            pass
+
+    if MULTI_APP_CONFIG_FILE.exists():
+        try:
+            multi = json.loads(MULTI_APP_CONFIG_FILE.read_text(encoding="utf-8"))
+            if isinstance(multi, dict):
+                for pid, cfg in multi.items():
+                    if isinstance(cfg, dict):
+                        merged = dict(data.get(pid, {}))
+                        merged.update({k: str(v).strip() for k, v in cfg.items() if v})
+                        data[pid] = merged
+        except Exception:
+            pass
+    return data
+
+
+def save_local_provider_config(provider: str, values: Dict[str, str]) -> None:
+    """Persist local developer app credentials in user AppData."""
+    APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    current = _load_local_app_configs()
+    cleaned = {k: str(v).strip() for k, v in values.items() if str(v).strip()}
+    current[provider] = cleaned
+    MULTI_APP_CONFIG_FILE.write_text(json.dumps(current, indent=2), encoding="utf-8")
+
+    # Keep legacy spotify_app_keys.json synced for backwards compatibility
+    if provider == "spotify" and cleaned.get("client_id") and cleaned.get("client_secret"):
+        LEGACY_SPOTIFY_CONFIG_FILE.write_text(json.dumps(cleaned, indent=2), encoding="utf-8")
+
+
+def get_provider_credentials(provider: str, base_url: str = "http://127.0.0.1:8000") -> Dict[str, Any]:
+    """Return credentials & redirect URI for `provider` without exposing secrets to clients."""
+    if provider not in PROVIDER_SPECS:
+        raise ApiError(404, f"Unsupported provider '{provider}'.")
+
+    spec = PROVIDER_SPECS[provider]
+    saved = _load_local_app_configs().get(provider, {})
+    public_base = (os.environ.get("PUBLIC_URL", "").strip() or base_url).rstrip("/")
+
+    if spec["auth_type"] == "musickit":
+        env_tok = _first_env(spec["env_token"])
+        dev_token = env_tok or saved.get("developer_token", "")
+        return {
+            "auth_type": "musickit",
+            "developer_token": dev_token,
+            "configured": bool(dev_token),
+            "managed_by_env": bool(env_tok),
+            "redirect_uri": "",
+        }
+
+    env_id = _first_env(spec["env_id"])
+    env_secret = _first_env(spec["env_secret"])
+    env_redirect = _first_env(spec["env_redirect"])
+
+    client_id = env_id or saved.get("client_id", "")
+    client_secret = env_secret or saved.get("client_secret", "")
+    redirect_uri = env_redirect or saved.get("redirect_uri", "") or f"{public_base}{spec['callback_path']}"
+
+    return {
+        "auth_type": "oauth2",
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "redirect_uri": redirect_uri,
+        "configured": bool(client_id and client_secret),
+        "managed_by_env": bool(env_id and env_secret),
+    }
+
+
+# =============================================================================
+# 4. MEDIA, TRACKLIST EXTRACTION & PUBLIC CATALOG ENRICHMENT
+# =============================================================================
+
+def create_job(source_label: str, source_url: str = "") -> str:
+    """Create a new background scan job and return its unique ID."""
+    job_id = uuid.uuid4().hex[:10]
+    JOBS[job_id] = {
+        "id": job_id,
+        "status": "queued",
+        "message": "Starting scan...",
+        "source_name": source_label,
+        "source_url": source_url,
+        "duration_label": "",
+        "current_step": 0,
+        "total_steps": 0,
+        "percent": 0,
+        "eta_seconds": None,
+        "eta_label": "",
+        "songs": [],
+        "error": None,
+        "fallback_upload": False,
+        "cancel_requested": False,
+        "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+    }
+    return job_id
+
+
+def get_ffmpeg_path() -> str:
+    """Find system FFmpeg or fall back to the copy bundled in imageio-ffmpeg."""
+    system_ffmpeg = shutil.which("ffmpeg")
+    if system_ffmpeg:
+        return system_ffmpeg
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def format_timestamp(seconds: float) -> str:
+    """Convert seconds into MM:SS or HH:MM:SS."""
+    total_seconds = int(seconds)
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours > 0:
+        return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+    return f"{minutes:02d}:{secs:02d}"
+
+
+def format_countdown(seconds: Optional[float]) -> str:
+    """Turn remaining seconds into a human-friendly ETA label."""
+    if seconds is None:
+        return ""
+    secs = max(0, int(round(seconds)))
+    if secs <= 2:
+        return "Finishing up..."
+    hours, rem = divmod(secs, 3600)
+    minutes, s = divmod(rem, 60)
+    if hours > 0:
+        return f"~{hours}h {minutes}m left"
+    if minutes > 0:
+        return f"~{minutes}m {s:02d}s left"
+    return f"~{s}s left"
+
+
+def make_song_key(artist: str, title: str) -> str:
+    """Normalize artist + title so duplicate detections are caught reliably."""
+    a = "" if artist.strip().lower() == "unknown artist" else artist
+    return re.sub(r"[^a-z0-9]", "", f"{a} {title}".lower())
+
+
+def clean_search_terms(artist: str, title: str) -> Tuple[str, str]:
+    """Strip video noise ('Official Video', 'Lyrics', etc.) and normalize Unknown Artist."""
+    clean_artist = "" if artist.strip().lower() in ("unknown artist", "unknown", "various artists") else artist.strip()
+    clean_title = re.sub(
+        r"\s*[\(\[](?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)|lyrics?|hd|hq|4k)[\)\]]",
+        "",
+        title,
+        flags=re.IGNORECASE,
+    ).strip()
+    return clean_artist, (clean_title or title.strip())
+
+
+def get_media_duration(file_path: str, ffmpeg_path: str) -> float:
+    """Read the total length (in seconds) of any video or audio file using FFmpeg."""
+    result = subprocess.run(
+        [ffmpeg_path, "-i", file_path],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="ignore",
+    )
+    match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", result.stderr)
+    if not match:
+        raise ValueError("Could not read the duration of this video/audio file.")
+    hours, minutes, secs = match.groups()
+    return int(hours) * 3600 + int(minutes) * 60 + float(secs)
+
+
+def extract_audio_clip(
+    ffmpeg_path: str,
+    source_path: str,
+    start_seconds: float,
+    clip_seconds: int,
+    output_clip_path: str,
+) -> bool:
+    """Cut a short MP3 audio clip from the nonstop file at `start_seconds`."""
+    cmd = [
+        ffmpeg_path,
+        "-y",
+        "-ss", str(start_seconds),
+        "-i", source_path,
+        "-t", str(clip_seconds),
+        "-vn",
+        "-acodec", "libmp3lame",
+        "-ar", "44100",
+        "-ac", "2",
+        "-b:a", "128k",
+        "-loglevel", "error",
+        output_clip_path,
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    return result.returncode == 0 and os.path.exists(output_clip_path)
+
+
+def is_direct_media_url(url: str) -> bool:
+    """Return True if the link points directly to an audio/video file."""
+    path = urllib.parse.urlparse(url).path.lower()
+    return path.endswith((".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac", ".mp4", ".webm", ".mkv"))
+
+
+def split_artist_and_title(raw_text: str) -> Tuple[str, str]:
+    """Split a tracklist line like 'Burna Boy - Last Last' into (artist, title)."""
+    cleaned = re.sub(r"^\s*\d+[\.\)]\s*", "", raw_text).strip()
+    cleaned = cleaned.strip("-–—:|• ")
+    for sep in (" - ", " – ", " — ", " | "):
+        if sep in cleaned:
+            artist, title = cleaned.split(sep, 1)
+            if artist.strip() and title.strip():
+                return artist.strip(), title.strip()
+    return "Unknown Artist", cleaned
+
+
+def parse_tracklist_from_description(description: str) -> List[Dict[str, Any]]:
+    """Extract timestamped song lines (start or end of line) from a video/mix description."""
+    if not description:
+        return []
+
+    songs: List[Dict[str, Any]] = []
+    seen = set()
+    start_pattern = re.compile(r"^\s*[\[\(]?(\d{1,2}:\d{2}(?::\d{2})?)[\]\)]?\s*[-–—:|]?\s*(.+?)\s*$")
+    end_pattern = re.compile(r"^\s*(.+?)\s*[-–—:|]?\s*[\[\(](\d{1,2}:\d{2}(?::\d{2})?)[\]\)]\s*$")
+
+    for line in description.splitlines():
+        stripped = line.strip()
+        ts, raw_label = "", ""
+        m1 = start_pattern.match(stripped)
+        if m1:
+            ts, raw_label = m1.groups()
+        else:
+            m2 = end_pattern.match(stripped)
+            if m2:
+                raw_label, ts = m2.groups()
+
+        if not ts or not raw_label:
+            continue
+        if len(raw_label) < 3 or raw_label.lower().startswith(("http://", "https://")):
+            continue
+        if raw_label.strip().lower() in ("intro", "outro", "tracklist", "timestamps"):
+            continue
+
+        artist, title = split_artist_and_title(raw_label)
+        if not title:
+            continue
+        key = make_song_key(artist, title)
+        if key in seen:
+            continue
+        seen.add(key)
+        songs.append({"artist": artist, "title": title, "timestamp": ts})
+
+    return songs
+
+
+def _extract_webpage_tracklist_stdlib(url: str) -> Tuple[Optional[str], Optional[float], List[Dict[str, Any]]]:
+    """Stdlib HTML fallback to parse YouTube/SoundCloud/Mixcloud title & description tracklists."""
+    try:
+        status, html_text, _ = http_request_sync(
+            "GET",
+            url,
+            headers={
+                "Accept": "text/html,application/xhtml+xml",
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+            timeout=12.0,
+        )
+        if status >= 400 or not html_text:
+            return None, None, []
+
+        title: Optional[str] = None
+        og_title = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', html_text, re.I)
+        if og_title:
+            title = html_lib.unescape(og_title.group(1)).strip()
+        elif "<title>" in html_text.lower():
+            t_match = re.search(r"<title[^>]*>(.*?)</title>", html_text, re.I | re.S)
+            if t_match:
+                title = re.sub(r"\s*-\s*YouTube\s*$", "", html_lib.unescape(t_match.group(1)).strip(), flags=re.I)
+
+        duration: Optional[float] = None
+        dur_match = re.search(r'"lengthSeconds"\s*:\s*"(\d+)"', html_text)
+        if dur_match:
+            duration = float(dur_match.group(1))
+
+        # Check YouTube `shortDescription` JSON string first
+        desc_match = re.search(r'"shortDescription"\s*:\s*"((?:\\.|[^"\\])*)"', html_text)
+        if desc_match:
+            try:
+                desc_text = json.loads(f'"{desc_match.group(1)}"')
+                songs = parse_tracklist_from_description(desc_text)
+                if len(songs) >= 2:
+                    return title, duration, songs
+            except Exception:
+                pass
+
+        # Fallback to meta description
+        meta_desc = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']', html_text, re.I)
+        if meta_desc:
+            songs = parse_tracklist_from_description(html_lib.unescape(meta_desc.group(1)))
+            if len(songs) >= 2:
+                return title, duration, songs
+
+        return title, duration, []
+    except Exception:
+        return None, None, []
+
+
+def extract_metadata_tracklist_sync(url: str) -> Tuple[Optional[str], Optional[float], List[Dict[str, Any]]]:
+    """
+    Fast metadata-only check (no audio download):
+      1. Uses `yt_dlp` when available to read Chapters or Description tracklists.
+      2. Falls back to stdlib webpage parsing if `yt_dlp` is absent or blocked.
+    """
+    if is_direct_media_url(url):
+        return None, None, []
+
+    try:
+        import yt_dlp
+
+        ydl_opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "skip_download": True,
+        }
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+
+        if isinstance(info, dict):
+            title = info.get("title") or "Nonstop Mix"
+            duration = info.get("duration")
+
+            chapters = info.get("chapters") or []
+            if len(chapters) >= 2:
+                chapter_songs: List[Dict[str, Any]] = []
+                seen = set()
+                for ch in chapters:
+                    raw_title = (ch.get("title") or "").strip()
+                    if not raw_title or raw_title.lower() in ("intro", "outro"):
+                        continue
+                    artist, song_title = split_artist_and_title(raw_title)
+                    key = make_song_key(artist, song_title)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    ts = format_timestamp(float(ch.get("start_time") or 0))
+                    chapter_songs.append({"artist": artist, "title": song_title, "timestamp": ts})
+                if len(chapter_songs) >= 2:
+                    return title, duration, chapter_songs
+
+            desc_songs = parse_tracklist_from_description(info.get("description") or "")
+            if len(desc_songs) >= 2:
+                return title, duration, desc_songs
+
+            return title, duration, []
+    except Exception:
+        pass
+
+    return _extract_webpage_tracklist_stdlib(url)
+
+
+def download_audio_sync(url: str, temp_dir: str) -> Tuple[str, str]:
+    """Download audio stream from direct media URLs or Mixcloud/SoundCloud/YouTube."""
+    if is_direct_media_url(url):
+        parsed = urllib.parse.urlparse(url)
+        filename = Path(parsed.path).name or "mix.mp3"
+        dest_path = os.path.join(temp_dir, filename)
+        req = urllib.request.Request(url, headers={"User-Agent": "NonstopFinder/2.0"})
+        with urllib.request.urlopen(req, timeout=60) as resp, open(dest_path, "wb") as out_f:
+            shutil.copyfileobj(resp, out_f)
+        return dest_path, Path(filename).stem
+
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise RuntimeError(
+            "Audio stream downloading requires yt-dlp & shazamio. Run: pip install -r requirements.txt"
+        ) from exc
+
+    output_template = os.path.join(temp_dir, "mix.%(ext)s")
+    ydl_opts = {
+        "format": "bestaudio/best",
+        "outtmpl": output_template,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+    }
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            title = info.get("title") or "Nonstop Mix"
+            downloaded_path = ydl.prepare_filename(info)
+        return downloaded_path, title
+    except Exception as err:
+        err_text = str(err).lower()
+        is_youtube = "youtube.com" in url.lower() or "youtu.be" in url.lower()
+        if is_youtube and any(k in err_text for k in ("sign in", "bot", "403", "forbidden", "confirm")):
+            raise RuntimeError("YOUTUBE_CLOUD_BLOCK") from err
+        raise
+
+
+async def enrich_single_song_async(song: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Enrich a detected song with public catalog metadata (30s preview audio, album art,
+    direct Apple Music URL, direct Deezer URL, album title, and ISRC) using zero API keys.
+    """
+    artist, title = clean_search_terms(song.get("artist", ""), song.get("title", ""))
+    if not title:
+        return song
+
+    term = f"{artist} {title}".strip() if artist else title
+    enriched = dict(song)
+
+    # 1. Public iTunes Search API -> Apple Music URL, 30s AAC preview, artwork, album
+    if not enriched.get("apple_music_url") or not enriched.get("preview_url"):
+        try:
+            st, _, data = await http_request_async(
+                "GET",
+                "https://itunes.apple.com/search",
+                params={"media": "music", "entity": "song", "limit": 1, "term": term},
+                timeout=6.0,
+            )
+            results = (data or {}).get("results") or [] if st == 200 else []
+            if results:
+                hit = results[0]
+                if hit.get("trackViewUrl"):
+                    enriched.setdefault("apple_music_url", hit["trackViewUrl"])
+                if hit.get("previewUrl") and not enriched.get("preview_url"):
+                    enriched["preview_url"] = hit["previewUrl"]
+                if hit.get("artworkUrl100") and not enriched.get("artwork_url"):
+                    enriched["artwork_url"] = hit["artworkUrl100"]
+                if hit.get("collectionName") and not enriched.get("album"):
+                    enriched["album"] = hit["collectionName"]
+                if not artist and hit.get("artistName") and enriched.get("artist") == "Unknown Artist":
+                    enriched["artist"] = hit["artistName"]
+        except Exception:
+            pass
+
+    # 2. Public Deezer Search API -> direct Deezer URL + fallback preview/artwork
+    if not enriched.get("deezer_url"):
+        try:
+            st, _, data = await http_request_async(
+                "GET",
+                "https://api.deezer.com/search",
+                params={"q": term, "limit": 1},
+                timeout=6.0,
+            )
+            items = (data or {}).get("data") or [] if st == 200 else []
+            if items:
+                hit = items[0]
+                if hit.get("link"):
+                    enriched["deezer_url"] = hit["link"]
+                if hit.get("preview") and not enriched.get("preview_url"):
+                    enriched["preview_url"] = hit["preview"]
+                album_obj = hit.get("album") or {}
+                if album_obj.get("cover_medium") and not enriched.get("artwork_url"):
+                    enriched["artwork_url"] = album_obj["cover_medium"]
+                if album_obj.get("title") and not enriched.get("album"):
+                    enriched["album"] = album_obj["title"]
+        except Exception:
+            pass
+
+    return enriched
+
+
+async def enrich_songs_batch_async(songs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Enrich a list of songs concurrently (bounded semaphore of 5)."""
+    sem = asyncio.Semaphore(5)
+
+    async def _worker(item: Dict[str, Any]) -> Dict[str, Any]:
+        async with sem:
+            return await enrich_single_song_async(item)
+
+    return list(await asyncio.gather(*[_worker(s) for s in songs]))
+
+
+async def recognize_clip(shazam_client: Any, clip_path: str) -> Optional[Dict[str, Any]]:
+    """Send one short audio clip to Shazam and return rich track metadata if matched."""
+    recognize_fn = getattr(shazam_client, "recognize", None) or getattr(shazam_client, "recognize_song")
+
+    for attempt in range(2):
+        try:
+            response = await recognize_fn(clip_path)
+            track = response.get("track") if isinstance(response, dict) else None
+            if not track:
+                return None
+
+            title = (track.get("title") or "").strip()
+            artist = (track.get("subtitle") or "Unknown Artist").strip()
+            if not title:
+                return None
+
+            images = track.get("images") or {}
+            artwork = images.get("coverart") or images.get("background") or ""
+            isrc = (track.get("isrc") or "").strip()
+
+            return {
+                "artist": artist,
+                "title": title,
+                "artwork_url": artwork,
+                "isrc": isrc,
+            }
+        except Exception:
+            if attempt == 0:
+                await asyncio.sleep(2.0)
+            else:
+                return None
+    return None
+
+
+async def run_scan_job(
+    job_id: str,
+    url: Optional[str] = None,
+    uploaded_file_path: Optional[str] = None,
+    temp_dir: Optional[str] = None,
+    step_seconds: int = 35,
+    clip_seconds: int = 12,
+    delay_seconds: float = 1.5,
+) -> None:
+    """Run the nonstop song scan in the background and enrich results with third-party links."""
+    job = JOBS[job_id]
+    work_dir = temp_dir or tempfile.mkdtemp(prefix="nonstop_job_")
+
+    try:
+        if url:
+            job["status"] = "downloading"
+            job["message"] = "Checking link for an existing tracklist..."
+            job["eta_label"] = "Checking..."
+            meta_title, meta_dur, instant_songs = await asyncio.to_thread(
+                extract_metadata_tracklist_sync, url
+            )
+            if meta_title:
+                job["source_name"] = meta_title
+            if meta_dur:
+                job["duration_label"] = format_timestamp(float(meta_dur))
+
+            if instant_songs:
+                job["songs"] = instant_songs
+                job["percent"] = 95
+                job["message"] = f"Found {len(instant_songs)} songs! Matching third-party previews & links..."
+                job["songs"] = await enrich_songs_batch_async(instant_songs)
+                job["status"] = "done"
+                job["percent"] = 100
+                job["eta_seconds"] = 0
+                job["eta_label"] = "Instant match!"
+                job["message"] = f"Done! Found {len(job['songs'])} songs instantly from the mix tracklist."
+                return
+
+            job["message"] = "Downloading audio from link..."
+            job["eta_label"] = "Calculating..."
+            media_path, title = await asyncio.to_thread(download_audio_sync, url, work_dir)
+            job["source_name"] = title
+        elif uploaded_file_path:
+            media_path = uploaded_file_path
+        else:
+            raise ValueError("No link or file was provided.")
+
+        if job["cancel_requested"]:
+            job["status"] = "cancelled"
+            job["eta_seconds"] = None
+            job["eta_label"] = ""
+            job["message"] = "Scan cancelled."
+            return
+
+        try:
+            from shazamio import Shazam
+        except ImportError as exc:
+            raise RuntimeError(
+                "Audio fingerprinting requires shazamio & imageio-ffmpeg. Run: pip install -r requirements.txt"
+            ) from exc
+
+        ffmpeg_path = get_ffmpeg_path()
+        duration = await asyncio.to_thread(get_media_duration, media_path, ffmpeg_path)
+        timestamps = list(range(0, max(1, int(duration)), step_seconds))
+        total_steps = len(timestamps)
+
+        initial_eta = total_steps * (delay_seconds + 2.3)
+        job["status"] = "scanning"
+        job["duration_label"] = format_timestamp(duration)
+        job["total_steps"] = total_steps
+        job["eta_seconds"] = int(initial_eta)
+        job["eta_label"] = format_countdown(initial_eta)
+        job["message"] = f"Scanning {total_steps} segments across {job['duration_label']}..."
+
+        shazam = Shazam()
+        seen_keys = set()
+        clip_path = os.path.join(work_dir, "sample.mp3")
+        scan_started_at = time.monotonic()
+
+        for idx, start_sec in enumerate(timestamps, start=1):
+            if job["cancel_requested"]:
+                job["status"] = "cancelled"
+                job["eta_seconds"] = None
+                job["eta_label"] = ""
+                job["message"] = f"Scan stopped early. Found {len(job['songs'])} songs."
+                return
+
+            time_label = format_timestamp(start_sec)
+            job["current_step"] = idx
+            job["percent"] = int(((idx - 1) / total_steps) * 100)
+            job["message"] = f"Listening at {time_label} ({idx}/{total_steps})..."
+
+            ok = await asyncio.to_thread(
+                extract_audio_clip, ffmpeg_path, media_path, start_sec, clip_seconds, clip_path
+            )
+            if ok:
+                song = await recognize_clip(shazam, clip_path)
+                if song:
+                    key = make_song_key(song["artist"], song["title"])
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        song["timestamp"] = time_label
+                        enriched_song = await enrich_single_song_async(song)
+                        job["songs"].append(enriched_song)
+
+            if idx < total_steps and delay_seconds > 0:
+                await asyncio.sleep(delay_seconds)
+
+            elapsed = time.monotonic() - scan_started_at
+            avg_per_step = elapsed / idx
+            remaining_steps = total_steps - idx
+            eta_secs = avg_per_step * remaining_steps
+            job["percent"] = int((idx / total_steps) * 100)
+            job["eta_seconds"] = int(round(eta_secs))
+            job["eta_label"] = format_countdown(eta_secs)
+
+        job["status"] = "done"
+        job["percent"] = 100
+        job["eta_seconds"] = 0
+        job["eta_label"] = "Done"
+        job["message"] = f"Done! Found {len(job['songs'])} unique songs."
+
+    except Exception as err:
+        job["status"] = "error"
+        job["eta_seconds"] = None
+        job["eta_label"] = ""
+        if str(err) == "YOUTUBE_CLOUD_BLOCK":
+            job["fallback_upload"] = True
+            job["error"] = "YouTube blocked this cloud server from downloading the audio."
+            job["message"] = (
+                "YouTube blocked this server from downloading the audio (and no tracklist was listed "
+                "in the video description). Switch to 'Upload audio' and drop your MP3/MP4 file instead — "
+                "or try a Mixcloud / SoundCloud link."
+            )
+        else:
+            job["error"] = str(err)
+            job["message"] = f"Something went wrong: {err}"
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
+# =============================================================================
+# 5. MULTI-PROVIDER OAUTH 2.0 / PKCE & PLAYLIST CREATION ENGINE
+# =============================================================================
+
+def _generate_pkce_pair() -> Tuple[str, str]:
+    """Return `(code_verifier, code_challenge_s256)` for OAuth 2.1 / PKCE flows."""
+    verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+    return verifier, challenge
+
+
+def core_all_apps_status(sid: Optional[str], base_url: str) -> Dict[str, Any]:
+    """Return connection & configuration state for all 6 third-party music platforms."""
+    cleanup_expired_sessions()
+    sess = USER_SESSIONS.get(sid) if sid else None
+    sess_providers = (sess or {}).get("providers", {})
+
+    providers_out: Dict[str, Any] = {}
+    connected_count = 0
+    for pid, spec in PROVIDER_SPECS.items():
+        creds = get_provider_credentials(pid, base_url)
+        p_sess = sess_providers.get(pid) or {}
+        is_connected = bool(p_sess.get("access_token"))
+        if is_connected:
+            connected_count += 1
+        providers_out[pid] = {
+            "id": pid,
+            "label": spec["label"],
+            "auth_type": spec["auth_type"],
+            "configured": creds["configured"],
+            "managed_by_env": creds["managed_by_env"],
+            "connected": is_connected,
+            "user_name": p_sess.get("user_name", ""),
+            "redirect_uri": creds["redirect_uri"],
+        }
+
+    return {
+        "ok": True,
+        "connected_count": connected_count,
+        "providers": providers_out,
+    }
+
+
+def core_build_oauth_login_url(
+    provider: str,
+    consent: str,
+    existing_sid: Optional[str],
+    base_url: str,
+) -> str:
+    """Validate consent, register PKCE + CSRF state, and build the provider's authorize URL."""
+    if consent != "accepted":
+        raise ApiError(400, "You must accept the End-User Agreement & Privacy Policy before connecting an account.")
+    if provider not in PROVIDER_SPECS or PROVIDER_SPECS[provider]["auth_type"] != "oauth2":
+        raise ApiError(400, f"OAuth redirect login is not supported for '{provider}'.")
+
+    spec = PROVIDER_SPECS[provider]
+    creds = get_provider_credentials(provider, base_url)
+    if not creds["configured"]:
+        raise ApiError(400, f"{spec['label']} developer keys are not configured on this server yet.")
+
+    sid = existing_sid or secrets.token_urlsafe(24)
+    state_token = secrets.token_urlsafe(22)
+    verifier, challenge = _generate_pkce_pair()
+
+    OAUTH_STATES[state_token] = {
+        "session_id": sid,
+        "provider": provider,
+        "code_verifier": verifier,
+        "redirect_uri": creds["redirect_uri"],
+        "created_at": time.time(),
+    }
+
+    if provider == "deezer":
+        params = {
+            "app_id": creds["client_id"],
+            "redirect_uri": creds["redirect_uri"],
+            "perms": spec["scope"],
+            "state": state_token,
+        }
+    else:
+        params = {
+            "client_id": creds["client_id"],
+            "response_type": "code",
+            "redirect_uri": creds["redirect_uri"],
+            "state": state_token,
+        }
+        if spec["scope"]:
+            params["scope"] = spec["scope"]
+        if spec.get("use_pkce"):
+            params["code_challenge"] = challenge
+            params["code_challenge_method"] = "S256"
+        if provider == "spotify":
+            params["show_dialog"] = "true"
+        elif provider == "youtube":
+            params["access_type"] = "offline"
+            params["prompt"] = "consent"
+
+    return f"{spec['authorize_url']}?{urllib.parse.urlencode(params)}"
+
+
+async def core_complete_oauth_callback(
+    provider: str,
+    code: Optional[str],
+    state: Optional[str],
+    error: Optional[str],
+    base_url: str,
+) -> Tuple[str, str]:
+    """Exchange OAuth authorization code for tokens, fetch display name, and return `(sid, html)`."""
+    spec = PROVIDER_SPECS.get(provider)
+    label = spec["label"] if spec else provider
+
+    if error or not code or not state:
+        raise ApiError(400, f"{label} connection was cancelled or failed ({error or 'missing code'}).")
+
+    state_info = OAUTH_STATES.pop(state, None)
+    if not state_info or state_info.get("provider") != provider:
+        raise ApiError(400, "Login state expired or invalid. Please try connecting again.")
+
+    sid = state_info["session_id"]
+    creds = get_provider_credentials(provider, base_url)
+    redirect_uri = state_info.get("redirect_uri") or creds["redirect_uri"]
+    code_verifier = state_info.get("code_verifier", "")
+
+    access_token = ""
+    refresh_token = ""
+    expires_in = 3600
+    user_id = ""
+    user_name = f"{label} User"
+    extra: Dict[str, Any] = {}
+
+    if provider == "deezer":
+        st, raw_body, data = await http_request_async(
+            "GET",
+            spec["token_url"],
+            params={
+                "app_id": creds["client_id"],
+                "secret": creds["client_secret"],
+                "code": code,
+                "output": "json",
+            },
+        )
+        if st != 200:
+            raise ApiError(400, f"Could not complete Deezer sign-in: {raw_body}")
+        if isinstance(data, dict) and data.get("access_token"):
+            access_token = data["access_token"]
+            expires_in = int(data.get("expires") or 3600)
+        else:
+            parsed_qs = urllib.parse.parse_qs(raw_body)
+            access_token = (parsed_qs.get("access_token") or [""])[0]
+            expires_in = int((parsed_qs.get("expires") or ["3600"])[0] or 3600)
+        if not access_token:
+            raise ApiError(400, f"Deezer did not return an access token: {raw_body}")
+    else:
+        form: Dict[str, Any] = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "client_id": creds["client_id"],
+            "client_secret": creds["client_secret"],
+        }
+        if spec.get("use_pkce") and code_verifier:
+            form["code_verifier"] = code_verifier
+
+        st, raw_body, token_data = await http_request_async(
+            "POST",
+            spec["token_url"],
+            form_data=form,
+            headers={"Accept": "application/json"},
+        )
+        if st != 200 or not isinstance(token_data, dict) or not token_data.get("access_token"):
+            raise ApiError(400, f"Could not complete {label} sign-in: {raw_body}")
+
+        access_token = token_data["access_token"]
+        refresh_token = token_data.get("refresh_token", "")
+        expires_in = int(token_data.get("expires_in") or 3600)
+
+    # Fetch minimal user profile (ID & display name)
+    auth_header = {"Authorization": f"Bearer {access_token}"}
+    if provider == "spotify":
+        st, _, me = await http_request_async("GET", "https://api.spotify.com/v1/me", headers=auth_header)
+        if st == 200 and isinstance(me, dict):
+            user_id = str(me.get("id") or "")
+            user_name = me.get("display_name") or user_id or "Spotify User"
+
+    elif provider == "youtube":
+        st, _, me = await http_request_async(
+            "GET",
+            "https://www.googleapis.com/youtube/v3/channels",
+            params={"part": "snippet", "mine": "true"},
+            headers=auth_header,
+        )
+        items = (me or {}).get("items") or [] if st == 200 else []
+        if items:
+            user_id = str(items[0].get("id") or "")
+            user_name = (items[0].get("snippet") or {}).get("title") or "YouTube User"
+
+    elif provider == "soundcloud":
+        st, _, me = await http_request_async("GET", "https://api.soundcloud.com/me", headers=auth_header)
+        if st == 200 and isinstance(me, dict):
+            user_id = str(me.get("urn") or me.get("id") or "")
+            user_name = me.get("username") or me.get("full_name") or "SoundCloud User"
+
+    elif provider == "deezer":
+        st, _, me = await http_request_async(
+            "GET", "https://api.deezer.com/user/me", params={"access_token": access_token}
+        )
+        if st == 200 and isinstance(me, dict):
+            user_id = str(me.get("id") or "")
+            user_name = me.get("name") or "Deezer User"
+
+    elif provider == "tidal":
+        st, _, me = await http_request_async(
+            "GET",
+            "https://openapi.tidal.com/v2/users/me",
+            headers={"Authorization": f"Bearer {access_token}", "Accept": "application/vnd.api+json"},
+        )
+        if st == 200 and isinstance(me, dict):
+            d = me.get("data") or {}
+            attrs = d.get("attributes") or {}
+            user_id = str(d.get("id") or "")
+            user_name = attrs.get("username") or attrs.get("firstName") or "TIDAL User"
+            extra["country"] = attrs.get("country") or "US"
+
+    sess_entry = get_or_create_session_entry(sid)
+    sess_entry["providers"][provider] = {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "expires_at": time.time() + max(300, expires_in),
+        "user_id": user_id,
+        "user_name": user_name,
+        "extra": extra,
+    }
+
+    safe_label = html_lib.escape(label)
+    safe_user = html_lib.escape(user_name)
+    html_page = f"""
+    <html>
+      <body style="font-family:sans-serif;background:#080b14;color:#eef2ff;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;">
+        <div>
+          <h2 style="color:#34d399;">{safe_label} Connected!</h2>
+          <p style="color:#94a3b8;margin-top:8px;">Signed in as <b>{safe_user}</b>. Returning to Nonstop Finder...</p>
+          <script>
+            if (window.opener) {{
+              window.opener.postMessage({{ type: "nf_app_connected", provider: "{provider}", sessionId: "{sid}" }}, "*");
+              if ("{provider}" === "spotify") {{
+                window.opener.postMessage({{ type: "nf_spotify_connected", sessionId: "{sid}" }}, "*");
+              }}
+            }}
+            setTimeout(() => window.close(), 1100);
+          <\/script>
+        </div>
+      </body>
+    </html>
+    """
+    return sid, html_page
+
+
+async def core_connect_apple_music(
+    music_user_token: str,
+    consent: str,
+    existing_sid: Optional[str],
+    base_url: str,
+) -> Dict[str, Any]:
+    """Validate an Apple MusicKit `Music-User-Token` and store it in temporary session memory."""
+    if consent != "accepted":
+        raise ApiError(400, "Explicit consent is required before connecting Apple Music.")
+    if not music_user_token.strip():
+        raise ApiError(400, "Missing Apple Music user authorization token.")
+
+    creds = get_provider_credentials("apple_music", base_url)
+    if not creds["configured"]:
+        raise ApiError(400, "Apple Music Developer Token is not configured on this server.")
+
+    dev_token = creds["developer_token"]
+    st, _, data = await http_request_async(
+        "GET",
+        "https://api.music.apple.com/v1/me/storefront",
+        headers={
+            "Authorization": f"Bearer {dev_token}",
+            "Music-User-Token": music_user_token.strip(),
+        },
+    )
+    storefront = "us"
+    if st == 200 and isinstance(data, dict):
+        items = data.get("data") or []
+        if items and items[0].get("id"):
+            storefront = str(items[0]["id"]).lower()
+    elif st in (401, 403):
+        raise ApiError(401, "Apple Music authorization token was rejected. Check your Developer Token and try again.")
+
+    sid = existing_sid or secrets.token_urlsafe(24)
+    sess_entry = get_or_create_session_entry(sid)
+    sess_entry["providers"]["apple_music"] = {
+        "access_token": music_user_token.strip(),
+        "refresh_token": "",
+        "expires_at": time.time() + SESSION_MAX_AGE_SECONDS,
+        "user_id": storefront,
+        "user_name": f"Apple Music ({storefront.upper()})",
+        "extra": {"storefront": storefront},
+    }
+    return {"ok": True, "session_id": sid, "storefront": storefront}
+
+
+async def get_valid_provider_session(
+    provider: str,
+    sid: Optional[str],
+    base_url: str,
+) -> Tuple[str, Dict[str, Any], Dict[str, Any]]:
+    """Return `(access_token, provider_session_dict, credentials)` with automatic OAuth token refresh."""
+    cleanup_expired_sessions()
+    spec = PROVIDER_SPECS.get(provider)
+    if not spec:
+        raise ApiError(404, f"Unknown provider '{provider}'.")
+
+    sess = USER_SESSIONS.get(sid) if sid else None
+    p_sess = ((sess or {}).get("providers") or {}).get(provider)
+    if not p_sess or not p_sess.get("access_token"):
+        raise ApiError(401, f"Please connect your {spec['label']} account first.")
+
+    creds = get_provider_credentials(provider, base_url)
+    if spec["auth_type"] == "oauth2" and time.time() >= (p_sess.get("expires_at", 0) - 60):
+        refresh_tok = p_sess.get("refresh_token")
+        if refresh_tok and creds["configured"] and spec.get("token_url"):
+            st, _, tok_data = await http_request_async(
+                "POST",
+                spec["token_url"],
+                form_data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": refresh_tok,
+                    "client_id": creds["client_id"],
+                    "client_secret": creds["client_secret"],
+                },
+                headers={"Accept": "application/json"},
+            )
+            if st == 200 and isinstance(tok_data, dict) and tok_data.get("access_token"):
+                p_sess["access_token"] = tok_data["access_token"]
+                if tok_data.get("refresh_token"):
+                    p_sess["refresh_token"] = tok_data["refresh_token"]
+                p_sess["expires_at"] = time.time() + int(tok_data.get("expires_in") or 3600)
+            else:
+                sess["providers"].pop(provider, None)
+                raise ApiError(401, f"{spec['label']} session expired. Please reconnect.")
+
+    return p_sess["access_token"], p_sess, creds
+
+
+# --- Provider-Specific Track Matching & Playlist Builders ---
+
+async def _create_spotify_playlist(
+    token: str,
+    p_sess: Dict[str, Any],
+    name: str,
+    is_public: bool,
+    songs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    track_uris: List[str] = []
+    not_found: List[str] = []
+
+    for song in songs:
+        raw_artist = (song.get("artist") or "").strip()
+        raw_title = (song.get("title") or "").strip()
+        if not raw_title:
+            continue
+
+        artist, title = clean_search_terms(raw_artist, raw_title)
+        isrc = (song.get("isrc") or "").strip()
+        items: List[Any] = []
+
+        queries: List[str] = []
+        if isrc:
+            queries.append(f"isrc:{isrc}")
+        if artist:
+            queries.append(f"track:{title} artist:{artist}")
+            queries.append(f"{artist} {title}")
+        else:
+            queries.append(title)
+
+        for q in queries:
+            st, _, data = await http_request_async(
+                "GET",
+                "https://api.spotify.com/v1/search",
+                params={"q": q, "type": "track", "limit": 1},
+                headers=headers,
+            )
+            items = ((data or {}).get("tracks") or {}).get("items") or [] if st == 200 else []
+            if items:
+                break
+
+        if items:
+            uri = items[0]["uri"]
+            if uri not in track_uris:
+                track_uris.append(uri)
+        else:
+            not_found.append(f"{artist} - {title}" if artist else title)
+
+    if not track_uris:
+        raise ApiError(404, "None of those songs were found on Spotify.")
+
+    payload = {"name": name, "description": "Created with Nonstop Finder", "public": is_public}
+    st, raw_err, pl_data = await http_request_async(
+        "POST", "https://api.spotify.com/v1/me/playlists", headers=headers, json_data=payload
+    )
+    if st not in (200, 201) and p_sess.get("user_id"):
+        uid = urllib.parse.quote(p_sess["user_id"])
+        st, raw_err, pl_data = await http_request_async(
+            "POST", f"https://api.spotify.com/v1/users/{uid}/playlists", headers=headers, json_data=payload
+        )
+    if st not in (200, 201) or not isinstance(pl_data, dict):
+        raise ApiError(400, f"Could not create Spotify playlist: {raw_err}")
+
+    playlist_id = pl_data["id"]
+    playlist_url = (pl_data.get("external_urls") or {}).get("spotify") or f"https://open.spotify.com/playlist/{playlist_id}"
+
+    for i in range(0, len(track_uris), 100):
+        batch = track_uris[i : i + 100]
+        add_st, add_err, _ = await http_request_async(
+            "POST",
+            f"https://api.spotify.com/v1/playlists/{playlist_id}/tracks",
+            headers=headers,
+            json_data={"uris": batch},
+        )
+        if add_st not in (200, 201):
+            raise ApiError(400, f"Created Spotify playlist, but failed adding tracks: {add_err}")
+
+    return {
+        "ok": True,
+        "provider": "spotify",
+        "playlist_url": playlist_url,
+        "added_count": len(track_uris),
+        "not_found": not_found,
+    }
+
+
+async def _create_youtube_playlist(
+    token: str,
+    name: str,
+    is_public: bool,
+    songs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    video_ids: List[str] = []
+    not_found: List[str] = []
+
+    for song in songs:
+        artist, title = clean_search_terms(song.get("artist", ""), song.get("title", ""))
+        if not title:
+            continue
+        query = f"{artist} - {title} official audio" if artist else f"{title} official audio"
+        st, raw_err, data = await http_request_async(
+            "GET",
+            "https://www.googleapis.com/youtube/v3/search",
+            params={
+                "part": "snippet",
+                "type": "video",
+                "videoCategoryId": "10",
+                "maxResults": 1,
+                "q": query,
+            },
+            headers=headers,
+        )
+        if st == 403 and "quota" in raw_err.lower():
+            raise ApiError(429, "YouTube Data API daily quota reached on your Google Cloud project.")
+        items = (data or {}).get("items") or [] if st == 200 else []
+        vid = ((items[0].get("id") or {}).get("videoId")) if items else None
+        if vid:
+            if vid not in video_ids:
+                video_ids.append(vid)
+        else:
+            not_found.append(f"{artist} - {title}" if artist else title)
+
+    if not video_ids:
+        raise ApiError(404, "None of those songs were matched on YouTube Music.")
+
+    privacy = "public" if is_public else "private"
+    st, raw_err, pl_data = await http_request_async(
+        "POST",
+        "https://www.googleapis.com/youtube/v3/playlists",
+        params={"part": "snippet,status"},
+        headers=headers,
+        json_data={
+            "snippet": {"title": name, "description": "Created with Nonstop Finder"},
+            "status": {"privacyStatus": privacy},
+        },
+    )
+    if st not in (200, 201) or not isinstance(pl_data, dict) or not pl_data.get("id"):
+        raise ApiError(400, f"Could not create YouTube Music playlist: {raw_err}")
+
+    playlist_id = pl_data["id"]
+    added = 0
+    for vid in video_ids:
+        ins_st, _, _ = await http_request_async(
+            "POST",
+            "https://www.googleapis.com/youtube/v3/playlistItems",
+            params={"part": "snippet"},
+            headers=headers,
+            json_data={
+                "snippet": {
+                    "playlistId": playlist_id,
+                    "resourceId": {"kind": "youtube#video", "videoId": vid},
+                }
+            },
+        )
+        if ins_st in (200, 201):
+            added += 1
+
+    return {
+        "ok": True,
+        "provider": "youtube",
+        "playlist_url": f"https://music.youtube.com/playlist?list={playlist_id}",
+        "secondary_url": f"https://www.youtube.com/playlist?list={playlist_id}",
+        "secondary_label": "Open on YouTube",
+        "added_count": added,
+        "not_found": not_found,
+    }
+
+
+async def _create_apple_music_playlist(
+    user_token: str,
+    p_sess: Dict[str, Any],
+    creds: Dict[str, Any],
+    name: str,
+    songs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    dev_token = creds["developer_token"]
+    storefront = ((p_sess.get("extra") or {}).get("storefront") or "us").lower()
+    headers = {
+        "Authorization": f"Bearer {dev_token}",
+        "Music-User-Token": user_token,
+        "Content-Type": "application/json",
+    }
+
+    song_ids: List[str] = []
+    not_found: List[str] = []
+
+    for song in songs:
+        artist, title = clean_search_terms(song.get("artist", ""), song.get("title", ""))
+        if not title:
+            continue
+        isrc = (song.get("isrc") or "").strip()
+        matched_id = ""
+
+        if isrc:
+            st, _, iso_data = await http_request_async(
+                "GET",
+                f"https://api.music.apple.com/v1/catalog/{storefront}/songs",
+                params={"filter[isrc]": isrc},
+                headers=headers,
+            )
+            iso_items = (iso_data or {}).get("data") or [] if st == 200 else []
+            if iso_items:
+                matched_id = str(iso_items[0].get("id") or "")
+
+        if not matched_id:
+            term = f"{artist} {title}".strip() if artist else title
+            st, _, s_data = await http_request_async(
+                "GET",
+                f"https://api.music.apple.com/v1/catalog/{storefront}/search",
+                params={"types": "songs", "limit": 1, "term": term},
+                headers=headers,
+            )
+            s_items = (((s_data or {}).get("results") or {}).get("songs") or {}).get("data") or [] if st == 200 else []
+            if s_items:
+                matched_id = str(s_items[0].get("id") or "")
+
+        if matched_id:
+            if matched_id not in song_ids:
+                song_ids.append(matched_id)
+        else:
+            not_found.append(f"{artist} - {title}" if artist else title)
+
+    if not song_ids:
+        raise ApiError(404, "None of those songs were matched in the Apple Music catalog.")
+
+    st, raw_err, pl_data = await http_request_async(
+        "POST",
+        "https://api.music.apple.com/v1/me/library/playlists",
+        headers=headers,
+        json_data={
+            "attributes": {"name": name, "description": "Created with Nonstop Finder"},
+            "relationships": {
+                "tracks": {"data": [{"id": sid_val, "type": "songs"} for sid_val in song_ids]}
+            },
+        },
+    )
+    if st not in (200, 201) or not isinstance(pl_data, dict):
+        raise ApiError(400, f"Could not create Apple Music playlist: {raw_err}")
+
+    created = (pl_data.get("data") or [{}])[0]
+    pl_id = created.get("id") or ""
+    pl_url = f"https://music.apple.com/library/playlist/{pl_id}" if pl_id else "https://music.apple.com/"
+
+    return {
+        "ok": True,
+        "provider": "apple_music",
+        "playlist_url": pl_url,
+        "added_count": len(song_ids),
+        "not_found": not_found,
+    }
+
+
+async def _create_soundcloud_playlist(
+    token: str,
+    name: str,
+    is_public: bool,
+    songs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json; charset=utf-8"}
+    track_refs: List[Dict[str, Any]] = []
+    seen_ids = set()
+    not_found: List[str] = []
+
+    for song in songs:
+        artist, title = clean_search_terms(song.get("artist", ""), song.get("title", ""))
+        if not title:
+            continue
+        query = f"{artist} {title}".strip() if artist else title
+        st, _, data = await http_request_async(
+            "GET",
+            "https://api.soundcloud.com/tracks",
+            params={"q": query, "limit": 1},
+            headers=headers,
+        )
+        items = data if (st == 200 and isinstance(data, list)) else ((data or {}).get("collection") or [] if st == 200 else [])
+        if items:
+            hit = items[0]
+            tid = hit.get("id") or hit.get("urn")
+            if tid and tid not in seen_ids:
+                seen_ids.add(tid)
+                track_refs.append({"urn": tid} if isinstance(tid, str) and tid.startswith("soundcloud:") else {"id": tid})
+        else:
+            not_found.append(f"{artist} - {title}" if artist else title)
+
+    if not track_refs:
+        raise ApiError(404, "None of those songs were found on SoundCloud.")
+
+    st, raw_err, pl_data = await http_request_async(
+        "POST",
+        "https://api.soundcloud.com/playlists",
+        headers=headers,
+        json_data={
+            "playlist": {
+                "title": name,
+                "description": "Created with Nonstop Finder",
+                "sharing": "public" if is_public else "private",
+                "tracks": track_refs,
+            }
+        },
+    )
+    if st not in (200, 201) or not isinstance(pl_data, dict):
+        raise ApiError(400, f"Could not create SoundCloud playlist: {raw_err}")
+
+    return {
+        "ok": True,
+        "provider": "soundcloud",
+        "playlist_url": pl_data.get("permalink_url") or "https://soundcloud.com/you/sets",
+        "added_count": len(track_refs),
+        "not_found": not_found,
+    }
+
+
+async def _create_deezer_playlist(
+    token: str,
+    name: str,
+    is_public: bool,
+    songs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    track_ids: List[str] = []
+    not_found: List[str] = []
+
+    for song in songs:
+        artist, title = clean_search_terms(song.get("artist", ""), song.get("title", ""))
+        if not title:
+            continue
+        query = f'artist:"{artist}" track:"{title}"' if artist else title
+        st, _, data = await http_request_async(
+            "GET", "https://api.deezer.com/search", params={"q": query, "limit": 1}
+        )
+        items = (data or {}).get("data") or [] if st == 200 else []
+        if not items and artist:
+            st, _, data = await http_request_async(
+                "GET", "https://api.deezer.com/search", params={"q": f"{artist} {title}", "limit": 1}
+            )
+            items = (data or {}).get("data") or [] if st == 200 else []
+
+        if items and items[0].get("id"):
+            tid = str(items[0]["id"])
+            if tid not in track_ids:
+                track_ids.append(tid)
+        else:
+            not_found.append(f"{artist} - {title}" if artist else title)
+
+    if not track_ids:
+        raise ApiError(404, "None of those songs were found on Deezer.")
+
+    st, raw_err, pl_data = await http_request_async(
+        "POST",
+        "https://api.deezer.com/user/me/playlists",
+        params={"access_token": token},
+        form_data={"title": name},
+    )
+    if st != 200 or not isinstance(pl_data, dict) or not pl_data.get("id"):
+        raise ApiError(400, f"Could not create Deezer playlist: {raw_err}")
+
+    pl_id = str(pl_data["id"])
+    if not is_public:
+        await http_request_async(
+            "POST",
+            f"https://api.deezer.com/playlist/{pl_id}",
+            params={"access_token": token},
+            form_data={"public": "false"},
+        )
+
+    await http_request_async(
+        "POST",
+        f"https://api.deezer.com/playlist/{pl_id}/tracks",
+        params={"access_token": token},
+        form_data={"songs": ",".join(track_ids)},
+    )
+
+    return {
+        "ok": True,
+        "provider": "deezer",
+        "playlist_url": f"https://www.deezer.com/playlist/{pl_id}",
+        "added_count": len(track_ids),
+        "not_found": not_found,
+    }
+
+
+async def _create_tidal_playlist(
+    token: str,
+    p_sess: Dict[str, Any],
+    name: str,
+    is_public: bool,
+    songs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    country = ((p_sess.get("extra") or {}).get("country") or "US").upper()
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.api+json",
+        "Content-Type": "application/vnd.api+json",
+    }
+    track_ids: List[str] = []
+    not_found: List[str] = []
+
+    for song in songs:
+        artist, title = clean_search_terms(song.get("artist", ""), song.get("title", ""))
+        if not title:
+            continue
+        isrc = (song.get("isrc") or "").strip()
+        matched_id = ""
+
+        if isrc:
+            st, _, iso_data = await http_request_async(
+                "GET",
+                "https://openapi.tidal.com/v2/tracks",
+                params={"countryCode": country, "filter[isrc]": isrc},
+                headers=headers,
+            )
+            iso_items = (iso_data or {}).get("data") or [] if st == 200 else []
+            if iso_items:
+                matched_id = str(iso_items[0].get("id") or "")
+
+        if not matched_id:
+            q = urllib.parse.quote(f"{artist} {title}".strip() if artist else title)
+            st, _, s_data = await http_request_async(
+                "GET",
+                f"https://openapi.tidal.com/v2/searchResults/{q}/relationships/tracks",
+                params={"countryCode": country},
+                headers=headers,
+            )
+            s_items = (s_data or {}).get("data") or [] if st == 200 else []
+            if s_items:
+                matched_id = str(s_items[0].get("id") or "")
+
+        if matched_id:
+            if matched_id not in track_ids:
+                track_ids.append(matched_id)
+        else:
+            not_found.append(f"{artist} - {title}" if artist else title)
+
+    if not track_ids:
+        raise ApiError(404, "None of those songs were found on TIDAL.")
+
+    st, raw_err, pl_data = await http_request_async(
+        "POST",
+        "https://openapi.tidal.com/v2/playlists",
+        params={"countryCode": country},
+        headers=headers,
+        json_data={
+            "data": {
+                "type": "playlists",
+                "attributes": {
+                    "name": name,
+                    "description": "Created with Nonstop Finder",
+                    "privacy": "PUBLIC" if is_public else "PRIVATE",
+                },
+            }
+        },
+    )
+    if st not in (200, 201) or not isinstance(pl_data, dict):
+        raise ApiError(400, f"Could not create TIDAL playlist: {raw_err}")
+
+    pl_id = str((pl_data.get("data") or {}).get("id") or "")
+    for i in range(0, len(track_ids), 20):
+        batch = track_ids[i : i + 20]
+        await http_request_async(
+            "POST",
+            f"https://openapi.tidal.com/v2/playlists/{pl_id}/relationships/items",
+            headers=headers,
+            json_data={"data": [{"id": tid, "type": "tracks"} for tid in batch]},
+        )
+
+    return {
+        "ok": True,
+        "provider": "tidal",
+        "playlist_url": f"https://listen.tidal.com/playlist/{pl_id}" if pl_id else "https://listen.tidal.com/",
+        "added_count": len(track_ids),
+        "not_found": not_found,
+    }
+
+
+async def core_create_provider_playlist(
+    provider: str,
+    sid: Optional[str],
+    base_url: str,
+    name: str,
+    is_public: bool,
+    songs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Dispatch real-time track matching & playlist creation to any connected provider."""
+    if not songs:
+        raise ApiError(400, "Your song list is empty.")
+
+    playlist_name = name.strip() or "Nonstop Mix Tracklist"
+    token, p_sess, creds = await get_valid_provider_session(provider, sid, base_url)
+
+    if provider == "spotify":
+        return await _create_spotify_playlist(token, p_sess, playlist_name, is_public, songs)
+    if provider == "youtube":
+        return await _create_youtube_playlist(token, playlist_name, is_public, songs)
+    if provider == "apple_music":
+        return await _create_apple_music_playlist(token, p_sess, creds, playlist_name, songs)
+    if provider == "soundcloud":
+        return await _create_soundcloud_playlist(token, playlist_name, is_public, songs)
+    if provider == "deezer":
+        return await _create_deezer_playlist(token, playlist_name, is_public, songs)
+    if provider == "tidal":
+        return await _create_tidal_playlist(token, p_sess, playlist_name, is_public, songs)
+
+    raise ApiError(400, f"Unsupported playlist provider '{provider}'.")
+
+
+# =============================================================================
+# 6. FASTAPI ROUTE REGISTRATION (`register_routes(app)`)
+# =============================================================================
+
+def register_routes(app: Any) -> None:
+    """Register Nonstop Finder scan, enrichment, and multi-app OAuth routes on FastAPI."""
+    from fastapi import File, Form, HTTPException, Request, UploadFile
+    from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+    from pydantic import BaseModel
+
+    class UrlScanRequest(BaseModel):
+        url: str
+        step_seconds: int = 35
+
+    class EnrichRequest(BaseModel):
+        songs: List[Dict[str, Any]]
+
+    class ProviderSetupRequest(BaseModel):
+        client_id: str = ""
+        client_secret: str = ""
+        redirect_uri: str = ""
+        developer_token: str = ""
+
+    class AppleConnectRequest(BaseModel):
+        music_user_token: str
+        consent: str = ""
+
+    class CreatePlaylistRequest(BaseModel):
+        name: str
+        public: bool = False
+        songs: List[Dict[str, Any]]
+
+    def _req_base(request: Request) -> str:
+        proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+        return f"{proto}://{host}".rstrip("/")
+
+    def _req_sid(request: Request, explicit_sid: str = "") -> Optional[str]:
+        return explicit_sid or request.cookies.get(SESSION_COOKIE_NAME) or request.headers.get("X-Session-Id")
+
+    def _set_session_cookie(response: Any, request: Request, sid: str) -> None:
+        is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=sid,
+            max_age=SESSION_MAX_AGE_SECONDS,
+            httponly=True,
+            samesite="lax",
+            secure=is_https,
+        )
+
+    # --- Mix Scanning & Enrichment Endpoints ---
+
+    @app.post("/api/scan/url")
+    async def start_url_scan(payload: UrlScanRequest):
+        url = payload.url.strip()
+        if not (url.startswith("http://") or url.startswith("https://")):
+            raise HTTPException(status_code=400, detail="Please enter a valid http:// or https:// link.")
+        lower_u = url.lower()
+        if any(blocked in lower_u for blocked in ("open.spotify.com", "spotify.com", "music.apple.com", "tidal.com", "deezer.com")):
+            raise HTTPException(
+                status_code=400,
+                detail="Streaming catalog links cannot be scanned. Paste a DJ mix link from YouTube, SoundCloud, or Mixcloud.",
+            )
+        step = max(15, min(120, payload.step_seconds))
+        job_id = create_job(url, source_url=url)
+        asyncio.create_task(run_scan_job(job_id=job_id, url=url, step_seconds=step))
+        return JSONResponse({"job_id": job_id})
+
+    @app.post("/api/scan/file")
+    async def start_file_scan(file: UploadFile = File(...), step_seconds: int = Form(35)):
+        if not file.filename:
+            raise HTTPException(status_code=400, detail="No file selected.")
+        step = max(15, min(120, step_seconds))
+        temp_dir = tempfile.mkdtemp(prefix="nonstop_upload_")
+        safe_ext = Path(file.filename).suffix or ".mp3"
+        saved_path = os.path.join(temp_dir, f"upload{safe_ext}")
+
+        with open(saved_path, "wb") as out_file:
+            while chunk := await file.read(1024 * 1024):
+                out_file.write(chunk)
+
+        job_id = create_job(Path(file.filename).stem)
+        asyncio.create_task(
+            run_scan_job(job_id=job_id, uploaded_file_path=saved_path, temp_dir=temp_dir, step_seconds=step)
+        )
+        return JSONResponse({"job_id": job_id})
+
+    @app.get("/api/jobs/{job_id}")
+    async def get_job_status(job_id: str):
+        job = JOBS.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Scan job not found.")
+        return JSONResponse(job)
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    async def cancel_job(job_id: str):
+        job = JOBS.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Scan job not found.")
+        job["cancel_requested"] = True
+        return JSONResponse({"ok": True})
+
+    @app.post("/api/tracks/enrich")
+    async def enrich_tracks(payload: EnrichRequest):
+        enriched = await enrich_songs_batch_async(payload.songs[:150])
+        return JSONResponse({"ok": True, "songs": enriched})
+
+    # --- Unified Multi-Provider OAuth & Playlist Endpoints ---
+
+    @app.get("/api/apps/status")
+    async def apps_status(request: Request):
+        return JSONResponse(core_all_apps_status(_req_sid(request), _req_base(request)))
+
+    @app.post("/api/apps/disconnect-all")
+    async def disconnect_all_apps(request: Request):
+        sid = _req_sid(request)
+        if sid:
+            USER_SESSIONS.pop(sid, None)
+        res = JSONResponse({"ok": True, "deleted": True})
+        res.delete_cookie(SESSION_COOKIE_NAME)
+        return res
+
+    @app.get("/api/apps/apple_music/developer-token")
+    async def apple_music_dev_token(request: Request, consent: str = ""):
+        if consent != "accepted":
+            raise HTTPException(status_code=400, detail="Consent required before initializing Apple MusicKit.")
+        creds = get_provider_credentials("apple_music", _req_base(request))
+        if not creds["configured"]:
+            raise HTTPException(status_code=400, detail="Apple Music Developer Token is not configured yet.")
+        return JSONResponse({"ok": True, "developer_token": creds["developer_token"]})
+
+    @app.post("/api/apps/apple_music/connect")
+    async def apple_music_connect(payload: AppleConnectRequest, request: Request):
+        try:
+            result = await core_connect_apple_music(
+                payload.music_user_token, payload.consent, _req_sid(request), _req_base(request)
+            )
+            res = JSONResponse(result)
+            _set_session_cookie(res, request, result["session_id"])
+            return res
+        except ApiError as err:
+            raise HTTPException(status_code=err.status_code, detail=err.detail)
+
+    @app.post("/api/apps/{provider}/setup")
+    async def provider_setup(provider: str, payload: ProviderSetupRequest, request: Request):
+        try:
+            creds = get_provider_credentials(provider, _req_base(request))
+        except ApiError as err:
+            raise HTTPException(status_code=err.status_code, detail=err.detail)
+
+        if creds["managed_by_env"]:
+            raise HTTPException(status_code=403, detail="Credentials for this app are managed securely by server env vars.")
+
+        if creds["auth_type"] == "musickit":
+            tok = payload.developer_token.strip()
+            if not tok:
+                raise HTTPException(status_code=400, detail="Apple Music Developer Token (JWT) is required.")
+            save_local_provider_config(provider, {"developer_token": tok})
+        else:
+            cid = payload.client_id.strip()
+            sec = payload.client_secret.strip()
+            if not cid or not sec:
+                raise HTTPException(status_code=400, detail="Both Client ID and Client Secret are required.")
+            save_local_provider_config(
+                provider,
+                {"client_id": cid, "client_secret": sec, "redirect_uri": payload.redirect_uri.strip() or creds["redirect_uri"]},
+            )
+        return JSONResponse({"ok": True})
+
+    @app.get("/api/apps/{provider}/login")
+    async def provider_login(provider: str, request: Request, consent: str = "", sid: str = ""):
+        try:
+            auth_url = core_build_oauth_login_url(provider, consent, _req_sid(request, sid), _req_base(request))
+            return RedirectResponse(auth_url)
+        except ApiError as err:
+            return HTMLResponse(f"<h3>{html_lib.escape(err.detail)}</h3>", status_code=err.status_code)
+
+    @app.get("/api/apps/{provider}/callback")
+    async def provider_callback(
+        provider: str,
+        request: Request,
+        code: Optional[str] = None,
+        state: Optional[str] = None,
+        error: Optional[str] = None,
+    ):
+        try:
+            new_sid, html_page = await core_complete_oauth_callback(provider, code, state, error, _req_base(request))
+            res = HTMLResponse(html_page)
+            _set_session_cookie(res, request, new_sid)
+            return res
+        except ApiError as err:
+            return HTMLResponse(
+                f"<h3>{html_lib.escape(err.detail)}</h3><p>No data was stored. You can close this tab.</p>",
+                status_code=err.status_code,
+            )
+
+    @app.post("/api/apps/{provider}/disconnect")
+    async def provider_disconnect(provider: str, request: Request):
+        sid = _req_sid(request)
+        if sid and sid in USER_SESSIONS:
+            USER_SESSIONS[sid].get("providers", {}).pop(provider, None)
+        return JSONResponse({"ok": True, "deleted": True})
+
+    @app.post("/api/apps/{provider}/create-playlist")
+    async def provider_create_playlist(provider: str, payload: CreatePlaylistRequest, request: Request):
+        try:
+            result = await core_create_provider_playlist(
+                provider, _req_sid(request), _req_base(request), payload.name, payload.public, payload.songs
+            )
+            return JSONResponse(result)
+        except ApiError as err:
+            raise HTTPException(status_code=err.status_code, detail=err.detail)
+
+    # --- Backwards-Compatible `/api/spotify/*` Alias Endpoints ---
+
+    @app.get("/api/spotify/status")
+    async def legacy_spotify_status(request: Request):
+        all_st = core_all_apps_status(_req_sid(request), _req_base(request))
+        return JSONResponse(all_st["providers"]["spotify"])
+
+    @app.post("/api/spotify/setup")
+    async def legacy_spotify_setup(payload: ProviderSetupRequest, request: Request):
+        return await provider_setup("spotify", payload, request)
+
+    @app.get("/api/spotify/login")
+    async def legacy_spotify_login(request: Request, consent: str = "", sid: str = ""):
+        return await provider_login("spotify", request, consent=consent, sid=sid)
+
+    @app.get("/api/spotify/callback")
+    async def legacy_spotify_callback(
+        request: Request,
+        code: Optional[str] = None,
+        state: Optional[str] = None,
+        error: Optional[str] = None,
+    ):
+        return await provider_callback("spotify", request, code=code, state=state, error=error)
+
+    @app.post("/api/spotify/disconnect")
+    async def legacy_spotify_disconnect(request: Request):
+        return await provider_disconnect("spotify", request)
+
+    @app.post("/api/spotify/create-playlist")
+    async def legacy_spotify_create_playlist(payload: CreatePlaylistRequest, request: Request):
+        return await provider_create_playlist("spotify", payload, request)
+
+
+# =============================================================================
+# 7. ZERO-DEPENDENCY STDLIB FALLBACK (`handle_stdlib_request`)
+# =============================================================================
+
+def _extract_stdlib_sid_and_base(
+    query: Dict[str, List[str]],
+    req_headers: Optional[Dict[str, str]],
+) -> Tuple[Optional[str], str]:
+    headers = req_headers or {}
+    sid = ((query.get("sid") or [""])[0]).strip() or headers.get("x-session-id", "").strip()
+    if not sid and headers.get("cookie"):
+        jar = http.cookies.SimpleCookie()
+        try:
+            jar.load(headers["cookie"])
+            if SESSION_COOKIE_NAME in jar:
+                sid = jar[SESSION_COOKIE_NAME].value
+        except Exception:
+            pass
+
+    host = headers.get("x-forwarded-host") or headers.get("host") or "127.0.0.1:8000"
+    proto = headers.get("x-forwarded-proto") or "http"
+    return (sid or None), f"{proto}://{host}".rstrip("/")
+
+
+def _json_tuple(status: int, data: Any, extra_headers: Optional[Dict[str, str]] = None) -> Tuple[Any, ...]:
+    raw = json.dumps(data).encode("utf-8")
+    if extra_headers:
+        return (status, "application/json; charset=utf-8", raw, extra_headers)
+    return (status, "application/json; charset=utf-8", raw)
+
+
+def handle_stdlib_request(
+    method: str,
+    path: str,
+    query: Dict[str, List[str]],
+    body_bytes: bytes,
+    client_ip: str,
+    req_headers: Optional[Dict[str, str]] = None,
+) -> Optional[Tuple[Any, ...]]:
+    """Serve Nonstop Finder OAuth, playlist export, enrichment & URL tracklist routes in stdlib mode."""
+    if not path.startswith(("/api/apps/", "/api/spotify/", "/api/scan/", "/api/jobs/", "/api/tracks/")):
+        return None
+
+    sid, base_url = _extract_stdlib_sid_and_base(query, req_headers)
+
+    def _parse_json() -> Dict[str, Any]:
+        if not body_bytes:
+            return {}
+        try:
+            return json.loads(body_bytes.decode("utf-8"))
+        except Exception:
+            raise ApiError(400, "Invalid JSON request body.")
+
+    try:
+        # 1. Unified & legacy status
+        if method == "GET" and path == "/api/apps/status":
+            return _json_tuple(200, core_all_apps_status(sid, base_url))
+
+        if method == "GET" and path == "/api/spotify/status":
+            return _json_tuple(200, core_all_apps_status(sid, base_url)["providers"]["spotify"])
+
+        # 2. Disconnect all
+        if method == "POST" and path == "/api/apps/disconnect-all":
+            if sid:
+                USER_SESSIONS.pop(sid, None)
+            cookie_del = f"{SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+            return _json_tuple(200, {"ok": True, "deleted": True}, {"Set-Cookie": cookie_del})
+
+        # 3. Apple MusicKit token & connect
+        if method == "GET" and path == "/api/apps/apple_music/developer-token":
+            consent = (query.get("consent") or [""])[0]
+            if consent != "accepted":
+                raise ApiError(400, "Consent required before initializing Apple MusicKit.")
+            creds = get_provider_credentials("apple_music", base_url)
+            if not creds["configured"]:
+                raise ApiError(400, "Apple Music Developer Token is not configured yet.")
+            return _json_tuple(200, {"ok": True, "developer_token": creds["developer_token"]})
+
+        if method == "POST" and path == "/api/apps/apple_music/connect":
+            payload = _parse_json()
+            result = asyncio.run(
+                core_connect_apple_music(
+                    str(payload.get("music_user_token") or ""),
+                    str(payload.get("consent") or ""),
+                    sid,
+                    base_url,
+                )
+            )
+            cookie = f"{SESSION_COOKIE_NAME}={result['session_id']}; Path=/; Max-Age={SESSION_MAX_AGE_SECONDS}; HttpOnly; SameSite=Lax"
+            return _json_tuple(200, result, {"Set-Cookie": cookie})
+
+        # 4. Provider routes (`/api/apps/{provider}/{action}` & `/api/spotify/{action}`)
+        prov_match = re.match(r"^/api/(?:apps/([a-z_]+)|(spotify))/(setup|login|callback|disconnect|create-playlist)$", path)
+        if prov_match:
+            provider = prov_match.group(1) or prov_match.group(2)
+            action = prov_match.group(3)
+
+            if method == "POST" and action == "setup":
+                creds = get_provider_credentials(provider, base_url)
+                if creds["managed_by_env"]:
+                    raise ApiError(403, "Credentials are managed securely by server env vars.")
+                payload = _parse_json()
+                if creds["auth_type"] == "musickit":
+                    tok = str(payload.get("developer_token") or "").strip()
+                    if not tok:
+                        raise ApiError(400, "Apple Music Developer Token (JWT) is required.")
+                    save_local_provider_config(provider, {"developer_token": tok})
+                else:
+                    cid = str(payload.get("client_id") or "").strip()
+                    sec = str(payload.get("client_secret") or "").strip()
+                    if not cid or not sec:
+                        raise ApiError(400, "Both Client ID and Client Secret are required.")
+                    redir = str(payload.get("redirect_uri") or "").strip() or creds["redirect_uri"]
+                    save_local_provider_config(provider, {"client_id": cid, "client_secret": sec, "redirect_uri": redir})
+                return _json_tuple(200, {"ok": True})
+
+            if method == "GET" and action == "login":
+                consent = (query.get("consent") or [""])[0]
+                auth_url = core_build_oauth_login_url(provider, consent, sid, base_url)
+                return (302, "text/html; charset=utf-8", b"", {"Location": auth_url})
+
+            if method == "GET" and action == "callback":
+                code = (query.get("code") or [None])[0]
+                state = (query.get("state") or [None])[0]
+                err = (query.get("error") or [None])[0]
+                new_sid, html_page = asyncio.run(core_complete_oauth_callback(provider, code, state, err, base_url))
+                cookie = f"{SESSION_COOKIE_NAME}={new_sid}; Path=/; Max-Age={SESSION_MAX_AGE_SECONDS}; HttpOnly; SameSite=Lax"
+                return (200, "text/html; charset=utf-8", html_page.encode("utf-8"), {"Set-Cookie": cookie})
+
+            if method == "POST" and action == "disconnect":
+                if sid and sid in USER_SESSIONS:
+                    USER_SESSIONS[sid].get("providers", {}).pop(provider, None)
+                return _json_tuple(200, {"ok": True, "deleted": True})
+
+            if method == "POST" and action == "create-playlist":
+                payload = _parse_json()
+                res = asyncio.run(
+                    core_create_provider_playlist(
+                        provider,
+                        sid,
+                        base_url,
+                        str(payload.get("name") or ""),
+                        bool(payload.get("public")),
+                        list(payload.get("songs") or []),
+                    )
+                )
+                return _json_tuple(200, res)
+
+        # 5. Track Enrichment & Background URL Scan
+        if method == "POST" and path == "/api/tracks/enrich":
+            payload = _parse_json()
+            enriched = asyncio.run(enrich_songs_batch_async(list(payload.get("songs") or [])[:150]))
+            return _json_tuple(200, {"ok": True, "songs": enriched})
+
+        if method == "POST" and path == "/api/scan/url":
+            payload = _parse_json()
+            url = str(payload.get("url") or "").strip()
+            if not (url.startswith("http://") or url.startswith("https://")):
+                raise ApiError(400, "Please enter a valid http:// or https:// link.")
+            lower_u = url.lower()
+            if any(b in lower_u for b in ("open.spotify.com", "spotify.com", "music.apple.com", "tidal.com", "deezer.com")):
+                raise ApiError(400, "Streaming catalog links cannot be scanned. Paste a DJ mix link from YouTube, SoundCloud, or Mixcloud.")
+            step = max(15, min(120, int(payload.get("step_seconds") or 35)))
+            job_id = create_job(url, source_url=url)
+            threading.Thread(
+                target=lambda: asyncio.run(run_scan_job(job_id=job_id, url=url, step_seconds=step)),
+                daemon=True,
+            ).start()
+            return _json_tuple(200, {"job_id": job_id})
+
+        job_match = re.match(r"^/api/jobs/([a-f0-9]+)(/cancel)?$", path)
+        if job_match:
+            jid = job_match.group(1)
+            is_cancel = bool(job_match.group(2))
+            job = JOBS.get(jid)
+            if not job:
+                raise ApiError(404, "Scan job not found.")
+            if method == "GET" and not is_cancel:
+                return _json_tuple(200, job)
+            if method == "POST" and is_cancel:
+                job["cancel_requested"] = True
+                return _json_tuple(200, {"ok": True})
+
+    except ApiError as err:
+        if method == "GET" and path.endswith(("/login", "/callback")):
+            body = f"<h3>{html_lib.escape(err.detail)}</h3>".encode("utf-8")
+            return (err.status_code, "text/html; charset=utf-8", body)
+        return _json_tuple(err.status_code, {"detail": err.detail})
+
+    return None
   </script>
 </body>
 </html>
