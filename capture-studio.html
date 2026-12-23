@@ -1,0 +1,2639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Capture Studio — Screen Recorder, Screenshot &amp; Audio Recorder</title>
+  <meta
+    name="description"
+    content="Record your screen with system audio, mic voiceover, and webcam PiP, capture and annotate screenshots with crop and blur redaction, or record lossless WAV and WebM audio — 100% private in your browser."
+  />
+  <meta name="tool-name" content="Capture Studio" />
+  <meta name="tool-category" content="Audio &amp; Media" />
+  <meta name="tool-runtime" content="Browser" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230b1120'/%3E%3Crect x='11' y='15' width='42' height='28' rx='5' fill='none' stroke='%2334d399' stroke-width='3.6'/%3E%3Ccircle cx='32' cy='29' r='7' fill='%23f87171'/%3E%3Cpath d='M23 49h18M32 43v6' stroke='%2394a3b8' stroke-width='3.6' stroke-linecap='round'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-side: #0e131d;
+      --surface: #121826;
+      --surface-2: #172033;
+      --hover: #1d2940;
+      --line: rgba(148, 163, 184, 0.14);
+      --line-hi: rgba(148, 163, 184, 0.28);
+      --ink: #f1f5f9;
+      --ink-2: #94a3b8;
+      --muted: #64748b;
+      --accent: #34d399;
+      --accent-ink: #042117;
+      --sky: #38bdf8;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --accent-soft: rgba(52, 211, 153, 0.13);
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --r-sm: 6px;
+      --r-md: 10px;
+      --r-lg: 14px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { color-scheme: dark; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+      letter-spacing: 0.005em;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+    button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Top Bar — strict 3-zone contract */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 58px;
+      padding: 0 24px;
+      background: rgba(11, 14, 20, 0.9);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+    .brand {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .topnav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      overflow-x: auto;
+    }
+    .topnav button, .topnav a {
+      background: none;
+      border: none;
+      color: var(--ink-2);
+      font-size: 0.875rem;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      padding: 6px 0;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: color 160ms ease, border-color 160ms ease;
+    }
+    .topnav button:hover, .topnav a:hover { color: var(--ink); }
+    .topnav button.active {
+      color: var(--ink);
+      border-bottom-color: var(--accent);
+    }
+    .top-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-hi);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 150ms ease, border-color 150ms ease;
+    }
+    .top-cta:hover { background: var(--hover); border-color: var(--accent); }
+
+    /* Workspace shell */
+    .shell {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr) 310px;
+      min-height: calc(100vh - 58px);
+    }
+
+    .sidebar {
+      background: var(--bg-side);
+      border-right: 1px solid var(--line);
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      overflow-y: auto;
+    }
+
+    .stage {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+      overflow-y: auto;
+    }
+
+    .library {
+      background: var(--bg-side);
+      border-left: 1px solid var(--line);
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+    }
+
+    /* Section typography */
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .sec-title {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+    .sec-meta {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .page-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .page-head h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      text-wrap: balance;
+    }
+    .page-sub {
+      font-size: 0.86rem;
+      color: var(--ink-2);
+      margin-top: 4px;
+    }
+    .meta-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--ink-2);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .meta-sep { color: var(--muted); }
+
+    /* Form controls */
+    .ctrl-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .ctrl-group:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 36px;
+    }
+    .field label, .field-label {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--ink-2);
+    }
+    .field-val {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    select, input[type="text"], input[type="number"] {
+      width: 100%;
+      height: 38px;
+      padding: 0 11px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-hi);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.83rem;
+    }
+    select:hover, input[type="text"]:hover { border-color: rgba(148, 163, 184, 0.45); }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Switch toggle */
+    .toggle {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+    .toggle-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--line-hi);
+      cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease;
+    }
+    .toggle-track::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--ink-2);
+      transition: transform 150ms ease, background 150ms ease;
+    }
+    .toggle input:checked + .toggle-track {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .toggle input:checked + .toggle-track::after {
+      transform: translateX(18px);
+      background: var(--accent);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 16px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-hi);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 140ms ease, border-color 140ms ease, transform 100ms ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--hover); border-color: rgba(148, 163, 184, 0.42); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .btn-primary:hover:not(:disabled) { background: #2bc48c; border-color: #2bc48c; }
+
+    .btn-record {
+      background: var(--red);
+      border-color: var(--red);
+      color: #ffffff;
+    }
+    .btn-record:hover:not(:disabled) { background: #dc2626; border-color: #dc2626; }
+
+    .btn-sm {
+      height: 34px;
+      padding: 0 12px;
+      font-size: 0.78rem;
+    }
+    .btn-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--ink-2);
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--surface-2);
+      color: var(--ink);
+      border-color: var(--line);
+    }
+
+    /* Segmented mode tabs in sidebar */
+    .mode-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .mode-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: var(--r-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    .mode-btn:hover { background: var(--surface); color: var(--ink); }
+    .mode-btn.active {
+      background: var(--surface-2);
+      color: var(--ink);
+      border-color: var(--line-hi);
+    }
+    .mode-key {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    /* Preview viewport */
+    .viewport-frame {
+      position: relative;
+      background: #070a10;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      min-height: 410px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .viewport-frame video,
+    .viewport-frame canvas {
+      max-width: 100%;
+      max-height: 540px;
+      display: block;
+    }
+    .viewport-empty {
+      text-align: center;
+      padding: 40px 28px;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .viewport-empty h2 {
+      font-size: 1.08rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .viewport-empty p {
+      font-size: 0.85rem;
+      color: var(--ink-2);
+    }
+    .viewport-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+
+    .countdown-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 10, 16, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 10;
+    }
+    .countdown-overlay.show { display: flex; }
+    .countdown-num {
+      font-family: var(--font-mono);
+      font-size: 4.5rem;
+      font-weight: 700;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    /* Live transport bar */
+    .transport {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 14px 18px;
+      border-radius: var(--r-md);
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    .transport-left, .transport-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .timer-readout {
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      min-width: 96px;
+    }
+    .rec-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+    .rec-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .rec-state.live { color: #fca5a5; }
+    .rec-state.live .rec-dot {
+      background: var(--red);
+      animation: recBlink 1s ease-in-out infinite;
+    }
+    .rec-state.paused { color: #fcd34d; }
+    .rec-state.paused .rec-dot { background: var(--amber); }
+
+    @keyframes recBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    /* Audio meter bar */
+    .meter-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .meter-bar {
+      height: 8px;
+      border-radius: 4px;
+      background: #070a10;
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent) 0%, var(--sky) 65%, var(--amber) 85%, var(--red) 100%);
+      transition: width 60ms linear;
+    }
+
+    /* Annotation toolbar (Screenshot mode) */
+    .anno-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      border-radius: var(--r-md);
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    .anno-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tool-chip {
+      height: 34px;
+      padding: 0 11px;
+      border-radius: var(--r-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .tool-chip:hover { background: var(--surface-2); color: var(--ink); }
+    .tool-chip.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+    .swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 120ms ease;
+    }
+    .swatch:hover { transform: scale(1.1); }
+    .swatch.active { border-color: #ffffff; }
+
+    /* Audio studio stage */
+    .audio-visual-box {
+      width: 100%;
+      height: 100%;
+      min-height: 410px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .audio-canvas-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .audio-canvas {
+      width: 100%;
+      height: 165px;
+      background: #0a0f18;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      display: block;
+    }
+    .audio-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+    .metric-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .metric-label {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 0.96rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+
+    /* Markers list in Audio mode */
+    .markers-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: var(--ink-2);
+    }
+    .marker-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      padding: 4px 9px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--sky);
+      cursor: pointer;
+    }
+    .marker-btn:hover { border-color: var(--sky); }
+
+    /* Notice / error banner */
+    .notice {
+      display: none;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--line-hi);
+      background: var(--surface);
+      font-size: 0.83rem;
+      color: var(--ink);
+    }
+    .notice.show { display: flex; }
+    .notice.error {
+      border-color: rgba(239, 68, 68, 0.42);
+      background: rgba(239, 68, 68, 0.09);
+      color: #fecaca;
+    }
+    .notice.ok {
+      border-color: rgba(52, 211, 153, 0.42);
+      background: rgba(52, 211, 153, 0.09);
+      color: #a7f3d0;
+    }
+
+    /* Captures Library */
+    .lib-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .lib-empty {
+      padding: 28px 14px;
+      text-align: center;
+      border: 1px dashed var(--line-hi);
+      border-radius: var(--r-md);
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+    .cap-item {
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .cap-media {
+      background: #070a10;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-height: 150px;
+      overflow: hidden;
+    }
+    .cap-media img, .cap-media video {
+      width: 100%;
+      max-height: 150px;
+      object-fit: contain;
+      display: block;
+    }
+    .cap-media audio {
+      width: 100%;
+      padding: 12px 10px;
+    }
+    .cap-body {
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cap-name {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 2px 4px;
+      width: 100%;
+    }
+    .cap-name:hover, .cap-name:focus {
+      background: var(--surface-2);
+      border-color: var(--line-hi);
+      outline: none;
+    }
+    .cap-meta {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cap-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .panel { display: none; flex-direction: column; gap: 18px; }
+    .panel.active { display: flex; }
+
+    .side-panel { display: none; flex-direction: column; gap: 16px; }
+    .side-panel.active { display: flex; }
+
+    .hidden-input { display: none; }
+
+    @media (max-width: 1180px) {
+      .shell { grid-template-columns: 260px minmax(0, 1fr); }
+      .library {
+        grid-column: 1 / -1;
+        border-left: none;
+        border-top: 1px solid var(--line);
+      }
+      .lib-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      }
+    }
+    @media (max-width: 820px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--line); }
+      .topbar { padding: 0 14px; gap: 14px; }
+      .stage { padding: 18px 14px; }
+      .audio-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .rec-state.live .rec-dot { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html" class="brand">Capture Studio</a>
+    <nav class="topnav" aria-label="Capture Modes">
+      <button type="button" class="active" data-mode="screen">Screen Recorder</button>
+      <button type="button" data-mode="screenshot">Screenshot</button>
+      <button type="button" data-mode="audio">Audio Recorder</button>
+      <a href="screensaver.html">Screensaver</a>
+    </nav>
+    <a href="index.html" class="top-cta">All Tools</a>
+  </header>
+
+  <div class="shell">
+    <!-- Left Settings Sidebar -->
+    <aside class="sidebar">
+      <div class="ctrl-group">
+        <div class="sec-head">
+          <span class="sec-title">Capture Mode</span>
+          <span class="sec-meta">Local only</span>
+        </div>
+        <div class="mode-list" role="tablist" aria-label="Studio Mode">
+          <button type="button" class="mode-btn active" data-mode="screen">
+            <span>Screen Recorder</span>
+            <span class="mode-key">Video</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="screenshot">
+            <span>Screenshot &amp; Markup</span>
+            <span class="mode-key">Image</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="audio">
+            <span>Audio Recorder</span>
+            <span class="mode-key">WAV / WebM</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Screen Recorder Settings -->
+      <div class="side-panel active" id="side-screen">
+        <div class="ctrl-group">
+          <div class="sec-title">Video &amp; Audio Sources</div>
+          <div class="field-row">
+            <label for="scrSysAudio">System / Tab Audio</label>
+            <label class="toggle">
+              <input type="checkbox" id="scrSysAudio" checked />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+          <div class="field-row">
+            <label for="scrMicAudio">Microphone Voiceover</label>
+            <label class="toggle">
+              <input type="checkbox" id="scrMicAudio" />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+          <div class="field-row">
+            <label for="scrWebcam">Webcam PiP Overlay</label>
+            <label class="toggle">
+              <input type="checkbox" id="scrWebcam" />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+          <div class="field" id="pipPosWrap" style="display:none;">
+            <label for="scrPipPos">Webcam Position &amp; Shape</label>
+            <select id="scrPipPos">
+              <option value="br-circle">Bottom-Right (Circle)</option>
+              <option value="bl-circle">Bottom-Left (Circle)</option>
+              <option value="tr-circle">Top-Right (Circle)</option>
+              <option value="br-rect">Bottom-Right (Rounded)</option>
+              <option value="bl-rect">Bottom-Left (Rounded)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="sec-title">Recording Quality</div>
+          <div class="field">
+            <label for="scrResolution">Resolution Target</label>
+            <select id="scrResolution">
+              <option value="native">Source Native</option>
+              <option value="1080">1080p Full HD (1920x1080)</option>
+              <option value="720">720p HD (1280x720)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="scrFps">Frame Rate</label>
+            <select id="scrFps">
+              <option value="30" selected>30 fps (Balanced)</option>
+              <option value="60">60 fps (Smooth motion)</option>
+              <option value="24">24 fps (Smaller file)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="scrBitrate">Video Bitrate</label>
+            <select id="scrBitrate">
+              <option value="8000000">High (8 Mbps)</option>
+              <option value="4500000" selected>Standard (4.5 Mbps)</option>
+              <option value="2000000">Compact (2 Mbps)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="scrCountdown">Start Countdown</label>
+            <select id="scrCountdown">
+              <option value="0">Instant (0 sec)</option>
+              <option value="3" selected>3 seconds</option>
+              <option value="5">5 seconds</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="sec-head">
+            <span class="sec-title">Live Input Level</span>
+            <span class="field-val" id="scrLevelVal">-&infin; dB</span>
+          </div>
+          <div class="meter-wrap">
+            <div class="meter-bar"><div class="meter-fill" id="scrMeterFill"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Screenshot Settings -->
+      <div class="side-panel" id="side-screenshot">
+        <div class="ctrl-group">
+          <div class="sec-title">Capture Trigger</div>
+          <div class="field">
+            <label for="shotDelay">Capture Delay</label>
+            <select id="shotDelay">
+              <option value="0" selected>Immediate after selection</option>
+              <option value="3">3-second delay</option>
+              <option value="5">5-second delay</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="shotFormat">Export Format</label>
+            <select id="shotFormat">
+              <option value="image/png" selected>PNG (Lossless)</option>
+              <option value="image/jpeg">JPEG (Compact)</option>
+              <option value="image/webp">WebP (Modern)</option>
+            </select>
+          </div>
+          <div class="field">
+            <div class="field-row" style="min-height:auto;">
+              <label for="shotQuality">Compression Quality</label>
+              <span class="field-val" id="shotQualityVal">92%</span>
+            </div>
+            <input type="range" id="shotQuality" min="50" max="100" value="92" />
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="sec-title">Annotation Brush</div>
+          <div class="field">
+            <div class="field-row" style="min-height:auto;">
+              <label for="annoSize">Stroke / Blur Strength</label>
+              <span class="field-val" id="annoSizeVal">4 px</span>
+            </div>
+            <input type="range" id="annoSize" min="2" max="24" value="4" />
+          </div>
+          <div class="field">
+            <label for="annoTextVal">Text Callout Label</label>
+            <input type="text" id="annoTextVal" placeholder="Type label, then click image" value="Important note" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Audio Recorder Settings -->
+      <div class="side-panel" id="side-audio">
+        <div class="ctrl-group">
+          <div class="sec-title">Audio Input</div>
+          <div class="field">
+            <label for="audSource">Input Source</label>
+            <select id="audSource">
+              <option value="mic" selected>Microphone</option>
+              <option value="system">System / Tab Audio</option>
+              <option value="both">Microphone + System Audio</option>
+            </select>
+          </div>
+          <div class="field" id="audDeviceWrap">
+            <label for="audDevice">Microphone Device</label>
+            <select id="audDevice">
+              <option value="">Default Microphone</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-sm" id="audRefreshDevices">Refresh Microphones</button>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="sec-title">Processing &amp; Export</div>
+          <div class="field-row">
+            <label for="audNoise">Noise Suppression</label>
+            <label class="toggle">
+              <input type="checkbox" id="audNoise" checked />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+          <div class="field-row">
+            <label for="audEcho">Echo Cancellation</label>
+            <label class="toggle">
+              <input type="checkbox" id="audEcho" checked />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+          <div class="field">
+            <div class="field-row" style="min-height:auto;">
+              <label for="audGain">Input Gain Boost</label>
+              <span class="field-val" id="audGainVal">100%</span>
+            </div>
+            <input type="range" id="audGain" min="20" max="200" value="100" />
+          </div>
+          <div class="field">
+            <label for="audFormat">Export Format</label>
+            <select id="audFormat">
+              <option value="wav" selected>WAV (Lossless 16-bit PCM)</option>
+              <option value="webm">WebM / Opus (Compact)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Main Stage -->
+    <main class="stage">
+      <div class="notice" id="noticeBar" role="status" aria-live="polite">
+        <span id="noticeText"></span>
+        <button type="button" class="btn btn-sm btn-ghost" id="noticeDismiss" style="height:26px;">Dismiss</button>
+      </div>
+
+      <!-- PANEL 1: SCREEN RECORDER -->
+      <section class="panel active" id="panel-screen">
+        <div class="page-head">
+          <div>
+            <h1>Screen Recorder</h1>
+            <p class="page-sub">Capture your display, application window, or browser tab with optional voiceover and webcam overlay.</p>
+          </div>
+          <div class="meta-strip">
+            <span id="scrCodecLabel">WebM VP9</span>
+            <span class="meta-sep">/</span>
+            <span id="scrSizeEst">0.0 MB</span>
+          </div>
+        </div>
+
+        <div class="viewport-frame">
+          <video id="scrPreview" muted autoplay playsinline style="display:none;"></video>
+          <canvas id="scrCompositeCanvas" style="display:none;"></canvas>
+          <div class="viewport-empty" id="scrEmpty">
+            <h2>Ready to record your screen</h2>
+            <p>Choose your audio and quality preferences on the left, then click Start Screen Recording to pick a monitor, window, or browser tab.</p>
+            <div class="viewport-actions">
+              <button type="button" class="btn btn-record" id="scrStartHero">Start Screen Recording</button>
+            </div>
+          </div>
+          <div class="countdown-overlay" id="scrCountdownOverlay">
+            <div class="countdown-num" id="scrCountdownNum">3</div>
+            <div class="sec-meta">Recording starts shortly</div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <div class="transport-left">
+            <span class="rec-state" id="scrRecState">
+              <span class="rec-dot"></span>
+              <span id="scrRecLabel">Idle</span>
+            </span>
+            <span class="timer-readout" id="scrTimer">00:00.0</span>
+          </div>
+          <div class="transport-right">
+            <button type="button" class="btn btn-record" id="scrStartBtn">Start Recording</button>
+            <button type="button" class="btn" id="scrPauseBtn" disabled>Pause</button>
+            <button type="button" class="btn btn-primary" id="scrStopBtn" disabled>Stop &amp; Save</button>
+            <button type="button" class="btn" id="scrSnapBtn" disabled>Snap Frame</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 2: SCREENSHOT & ANNOTATOR -->
+      <section class="panel" id="panel-screenshot">
+        <div class="page-head">
+          <div>
+            <h1>Screenshot &amp; Markup Studio</h1>
+            <p class="page-sub">Capture a display frame, paste from clipboard (Ctrl+V), or open an image — then crop, blur sensitive details, and annotate.</p>
+          </div>
+          <div class="meta-strip">
+            <span id="shotDims">No image loaded</span>
+          </div>
+        </div>
+
+        <div class="anno-toolbar">
+          <div class="anno-group" role="toolbar" aria-label="Annotation Tools">
+            <button type="button" class="tool-chip active" data-tool="arrow">Arrow</button>
+            <button type="button" class="tool-chip" data-tool="rect">Box</button>
+            <button type="button" class="tool-chip" data-tool="pen">Pen</button>
+            <button type="button" class="tool-chip" data-tool="highlight">Highlight</button>
+            <button type="button" class="tool-chip" data-tool="blur">Blur / Redact</button>
+            <button type="button" class="tool-chip" data-tool="text">Text</button>
+            <button type="button" class="tool-chip" data-tool="crop">Crop</button>
+          </div>
+          <div class="anno-group">
+            <button type="button" class="swatch active" data-color="#ef4444" style="background:#ef4444;" aria-label="Red"></button>
+            <button type="button" class="swatch" data-color="#34d399" style="background:#34d399;" aria-label="Emerald"></button>
+            <button type="button" class="swatch" data-color="#38bdf8" style="background:#38bdf8;" aria-label="Sky"></button>
+            <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b;" aria-label="Amber"></button>
+            <button type="button" class="swatch" data-color="#f8fafc" style="background:#f8fafc;" aria-label="White"></button>
+            <button type="button" class="btn btn-sm" id="shotUndoBtn" disabled>Undo</button>
+            <button type="button" class="btn btn-sm" id="shotResetBtn" disabled>Reset</button>
+          </div>
+        </div>
+
+        <div class="viewport-frame" id="shotViewport">
+          <canvas id="shotCanvas" style="display:none; cursor:crosshair; touch-action:none;"></canvas>
+          <div class="viewport-empty" id="shotEmpty">
+            <h2>Capture or drop a screenshot</h2>
+            <p>Grab any screen, window, or browser tab with one click, press Ctrl+V to paste a screenshot from your clipboard, or open an existing image file.</p>
+            <div class="viewport-actions">
+              <button type="button" class="btn btn-primary" id="shotCaptureHero">Capture Screen</button>
+              <button type="button" class="btn" id="shotUploadBtn">Open Image</button>
+              <input type="file" id="shotFileInput" class="hidden-input" accept="image/*" />
+            </div>
+          </div>
+          <div class="countdown-overlay" id="shotCountdownOverlay">
+            <div class="countdown-num" id="shotCountdownNum">3</div>
+            <div class="sec-meta">Capturing screenshot</div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <div class="transport-left">
+            <button type="button" class="btn btn-primary" id="shotCaptureBtn">Capture Screen</button>
+            <button type="button" class="btn" id="shotOpenBtn2">Open Image</button>
+          </div>
+          <div class="transport-right">
+            <button type="button" class="btn" id="shotCopyBtn" disabled>Copy to Clipboard</button>
+            <button type="button" class="btn" id="shotSaveLibBtn" disabled>Save to Library</button>
+            <button type="button" class="btn btn-primary" id="shotDownloadBtn" disabled>Download</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 3: AUDIO RECORDER -->
+      <section class="panel" id="panel-audio">
+        <div class="page-head">
+          <div>
+            <h1>Audio Recorder</h1>
+            <p class="page-sub">Record crisp voice notes, podcasts, or system audio with real-time spectrum analysis, markers, and lossless WAV export.</p>
+          </div>
+          <div class="meta-strip">
+            <span id="audSampleLabel">48 kHz</span>
+            <span class="meta-sep">/</span>
+            <span id="audChannelsLabel">Mono/Stereo</span>
+          </div>
+        </div>
+
+        <div class="viewport-frame">
+          <div class="audio-visual-box">
+            <div class="audio-canvas-wrap">
+              <canvas class="audio-canvas" id="audWaveCanvas" width="900" height="165"></canvas>
+              <canvas class="audio-canvas" id="audSpecCanvas" width="900" height="165"></canvas>
+            </div>
+            <div class="markers-row" id="audMarkersRow">
+              <span>Markers:</span>
+              <span class="sec-meta" id="audMarkersEmpty">None yet — click Add Marker while recording</span>
+            </div>
+            <div class="audio-metrics">
+              <div class="metric-cell">
+                <span class="metric-label">Input Level</span>
+                <span class="metric-val" id="audDbVal">-&infin; dB</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">Peak Hold</span>
+                <span class="metric-val" id="audPeakVal">-&infin; dB</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">Markers</span>
+                <span class="metric-val" id="audMarkerCount">0</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">Estimated Size</span>
+                <span class="metric-val" id="audSizeEst">0.0 KB</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <div class="transport-left">
+            <span class="rec-state" id="audRecState">
+              <span class="rec-dot"></span>
+              <span id="audRecLabel">Idle</span>
+            </span>
+            <span class="timer-readout" id="audTimer">00:00.0</span>
+          </div>
+          <div class="transport-right">
+            <button type="button" class="btn btn-record" id="audStartBtn">Start Audio</button>
+            <button type="button" class="btn" id="audPauseBtn" disabled>Pause</button>
+            <button type="button" class="btn" id="audMarkerBtn" disabled>Add Marker</button>
+            <button type="button" class="btn btn-primary" id="audStopBtn" disabled>Stop &amp; Save</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Session Captures Library -->
+    <aside class="library">
+      <div class="sec-head">
+        <span class="sec-title">Session Captures</span>
+        <span class="sec-meta" id="libCount">0 items</span>
+      </div>
+      <div class="lib-list" id="libList">
+        <div class="lib-empty" id="libEmpty">
+          Your recorded videos, screenshots, and audio clips will appear here for instant playback and download.
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const $ = (id) => document.getElementById(id);
+
+      /* =====================================================================
+         SHARED UTILITIES & STATE
+         ===================================================================== */
+      const state = {
+        mode: "screen",
+        captures: [],
+        nextId: 1
+      };
+
+      function showNotice(msg, type = "info") {
+        const bar = $("noticeBar");
+        $("noticeText").textContent = msg;
+        bar.className = "notice show" + (type === "error" ? " error" : type === "ok" ? " ok" : "");
+      }
+      function hideNotice() {
+        $("noticeBar").className = "notice";
+      }
+      $("noticeDismiss").addEventListener("click", hideNotice);
+
+      function fmtDuration(ms) {
+        const totalTenths = Math.max(0, Math.floor(ms / 100));
+        const tenths = totalTenths % 10;
+        const totalSecs = Math.floor(totalTenths / 10);
+        const secs = totalSecs % 60;
+        const mins = Math.floor(totalSecs / 60);
+        return String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0") + "." + tenths;
+      }
+
+      function fmtBytes(bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+        return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+      }
+
+      function timestampSlug() {
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      function runCountdown(seconds, overlayEl, numEl) {
+        if (seconds <= 0) return Promise.resolve();
+        return new Promise((resolve) => {
+          let rem = seconds;
+          numEl.textContent = String(rem);
+          overlayEl.classList.add("show");
+          const iv = setInterval(() => {
+            rem -= 1;
+            if (rem <= 0) {
+              clearInterval(iv);
+              overlayEl.classList.remove("show");
+              resolve();
+            } else {
+              numEl.textContent = String(rem);
+            }
+          }, 1000);
+        });
+      }
+
+      function pickSupportedMime(candidates) {
+        if (typeof MediaRecorder === "undefined") return "";
+        for (const mime of candidates) {
+          if (MediaRecorder.isTypeSupported(mime)) return mime;
+        }
+        return "";
+      }
+
+      /* =====================================================================
+         MODE SWITCHING
+         ===================================================================== */
+      function setMode(mode) {
+        state.mode = mode;
+        document.querySelectorAll("[data-mode]").forEach((el) => {
+          el.classList.toggle("active", el.getAttribute("data-mode") === mode);
+        });
+        ["screen", "screenshot", "audio"].forEach((m) => {
+          $("panel-" + m).classList.toggle("active", m === mode);
+          $("side-" + m).classList.toggle("active", m === mode);
+        });
+        if (mode === "audio") {
+          refreshAudioDevices();
+          drawIdleAudioCanvases();
+        }
+      }
+
+      document.querySelectorAll("[data-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => setMode(btn.getAttribute("data-mode")));
+      });
+
+      /* =====================================================================
+         SESSION CAPTURES LIBRARY
+         ===================================================================== */
+      function addCapture({ type, name, blob, meta, ext, markers }) {
+        const url = URL.createObjectURL(blob);
+        const item = {
+          id: state.nextId++,
+          type, // "video" | "image" | "audio"
+          name,
+          ext,
+          blob,
+          url,
+          size: blob.size,
+          meta: meta || "",
+          markers: markers || []
+        };
+        state.captures.unshift(item);
+        renderLibrary();
+      }
+
+      function renderLibrary() {
+        const list = $("libList");
+        $("libCount").textContent = state.captures.length + (state.captures.length === 1 ? " item" : " items");
+        list.innerHTML = "";
+        if (!state.captures.length) {
+          const emp = document.createElement("div");
+          emp.className = "lib-empty";
+          emp.textContent = "Your recorded videos, screenshots, and audio clips will appear here for instant playback and download.";
+          list.appendChild(emp);
+          return;
+        }
+
+        state.captures.forEach((item) => {
+          const card = document.createElement("div");
+          card.className = "cap-item";
+
+          const media = document.createElement("div");
+          media.className = "cap-media";
+          if (item.type === "video") {
+            const v = document.createElement("video");
+            v.src = item.url;
+            v.controls = true;
+            v.playsInline = true;
+            media.appendChild(v);
+          } else if (item.type === "image") {
+            const img = document.createElement("img");
+            img.src = item.url;
+            img.alt = item.name;
+            media.appendChild(img);
+          } else {
+            const a = document.createElement("audio");
+            a.src = item.url;
+            a.controls = true;
+            media.appendChild(a);
+          }
+          card.appendChild(media);
+
+          const body = document.createElement("div");
+          body.className = "cap-body";
+
+          const nameInput = document.createElement("input");
+          nameInput.type = "text";
+          nameInput.className = "cap-name";
+          nameInput.value = item.name;
+          nameInput.ariaLabel = "Rename capture";
+          nameInput.addEventListener("change", () => {
+            item.name = nameInput.value.trim() || item.name;
+          });
+          body.appendChild(nameInput);
+
+          const meta = document.createElement("div");
+          meta.className = "cap-meta";
+          meta.textContent = [item.type.toUpperCase(), item.ext.toUpperCase(), fmtBytes(item.size), item.meta].filter(Boolean).join(" · ");
+          body.appendChild(meta);
+
+          if (item.markers && item.markers.length) {
+            const mRow = document.createElement("div");
+            mRow.className = "markers-row";
+            item.markers.forEach((sec, idx) => {
+              const mb = document.createElement("button");
+              mb.type = "button";
+              mb.className = "marker-btn";
+              mb.textContent = "#" + (idx + 1) + " " + fmtDuration(sec * 1000);
+              mb.addEventListener("click", () => {
+                const audioEl = media.querySelector("audio");
+                if (audioEl) {
+                  audioEl.currentTime = sec;
+                  audioEl.play().catch(() => {});
+                }
+              });
+              mRow.appendChild(mb);
+            });
+            body.appendChild(mRow);
+          }
+
+          const actions = document.createElement("div");
+          actions.className = "cap-actions";
+
+          const dlBtn = document.createElement("button");
+          dlBtn.type = "button";
+          dlBtn.className = "btn btn-sm btn-primary";
+          dlBtn.textContent = "Download";
+          dlBtn.addEventListener("click", () => {
+            const clean = item.name.replace(/[^a-zA-Z0-9._-]+/g, "_");
+            const fname = clean.endsWith("." + item.ext) ? clean : clean + "." + item.ext;
+            triggerDownload(item.blob, fname);
+          });
+          actions.appendChild(dlBtn);
+
+          if (item.type === "image") {
+            const editBtn = document.createElement("button");
+            editBtn.type = "button";
+            editBtn.className = "btn btn-sm";
+            editBtn.textContent = "Edit";
+            editBtn.addEventListener("click", () => {
+              setMode("screenshot");
+              loadImageBlobIntoAnnotator(item.blob);
+            });
+            actions.appendChild(editBtn);
+          }
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-sm btn-ghost";
+          delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", () => {
+            URL.revokeObjectURL(item.url);
+            state.captures = state.captures.filter((c) => c.id !== item.id);
+            renderLibrary();
+          });
+          actions.appendChild(delBtn);
+
+          body.appendChild(actions);
+          card.appendChild(body);
+          list.appendChild(card);
+        });
+      }
+
+      /* =====================================================================
+         1. SCREEN RECORDER
+         ===================================================================== */
+      const scr = {
+        recording: false,
+        paused: false,
+        recorder: null,
+        chunks: [],
+        bytes: 0,
+        displayStream: null,
+        micStream: null,
+        camStream: null,
+        audioCtx: null,
+        analyser: null,
+        rafMeter: 0,
+        rafComposite: 0,
+        hiddenScreenVid: null,
+        hiddenCamVid: null,
+        startMs: 0,
+        elapsedMs: 0,
+        timerIv: 0,
+        mime: ""
+      };
+
+      const preferredVideoMimes = [
+        "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm;codecs=h264,opus",
+        "video/webm",
+        "video/mp4"
+      ];
+      scr.mime = pickSupportedMime(preferredVideoMimes);
+      $("scrCodecLabel").textContent = scr.mime ? scr.mime.replace("video/", "").toUpperCase() : "Browser Default";
+
+      $("scrWebcam").addEventListener("change", () => {
+        $("pipPosWrap").style.display = $("scrWebcam").checked ? "flex" : "none";
+      });
+
+      function updateScrButtons() {
+        $("scrStartBtn").disabled = scr.recording;
+        $("scrStartHero").disabled = scr.recording;
+        $("scrPauseBtn").disabled = !scr.recording;
+        $("scrPauseBtn").textContent = scr.paused ? "Resume" : "Pause";
+        $("scrStopBtn").disabled = !scr.recording;
+        $("scrSnapBtn").disabled = !scr.recording;
+
+        const st = $("scrRecState");
+        st.className = "rec-state" + (scr.recording ? (scr.paused ? " paused" : " live") : "");
+        $("scrRecLabel").textContent = !scr.recording ? "Idle" : scr.paused ? "Paused" : "Recording";
+      }
+
+      function stopAllScrStreams() {
+        clearInterval(scr.timerIv);
+        cancelAnimationFrame(scr.rafMeter);
+        cancelAnimationFrame(scr.rafComposite);
+        [scr.displayStream, scr.micStream, scr.camStream].forEach((s) => {
+          if (s) s.getTracks().forEach((t) => t.stop());
+        });
+        scr.displayStream = null;
+        scr.micStream = null;
+        scr.camStream = null;
+        if (scr.audioCtx) {
+          scr.audioCtx.close().catch(() => {});
+          scr.audioCtx = null;
+        }
+        scr.analyser = null;
+        $("scrPreview").srcObject = null;
+        $("scrPreview").style.display = "none";
+        $("scrCompositeCanvas").style.display = "none";
+        $("scrEmpty").style.display = "flex";
+        $("scrMeterFill").style.width = "0%";
+        $("scrLevelVal").textContent = "-\u221E dB";
+      }
+
+      async function startScreenRecording() {
+        hideNotice();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          showNotice("Screen recording is not supported by this browser. Try a desktop Chrome, Edge, or Firefox window.", "error");
+          return;
+        }
+
+        const wantSysAudio = $("scrSysAudio").checked;
+        const wantMic = $("scrMicAudio").checked;
+        const wantCam = $("scrWebcam").checked;
+        const fps = Number($("scrFps").value) || 30;
+        const res = $("scrResolution").value;
+
+        const videoConstraints = { frameRate: { ideal: fps, max: 60 } };
+        if (res === "1080") { videoConstraints.width = { ideal: 1920 }; videoConstraints.height = { ideal: 1080 }; }
+        else if (res === "720") { videoConstraints.width = { ideal: 1280 }; videoConstraints.height = { ideal: 720 }; }
+
+        try {
+          scr.displayStream = await navigator.mediaDevices.getDisplayMedia({
+            video: videoConstraints,
+            audio: wantSysAudio
+          });
+        } catch (err) {
+          if (err && err.name === "NotAllowedError") {
+            showNotice("Screen selection was canceled or blocked by permissions. If running inside an embedded preview, open Capture Studio in a standalone tab.", "error");
+          } else {
+            showNotice("Could not access display capture: " + (err.message || err), "error");
+          }
+          return;
+        }
+
+        if (wantMic) {
+          try {
+            scr.micStream = await navigator.mediaDevices.getUserMedia({
+              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+            });
+          } catch (err) {
+            showNotice("Microphone unavailable (" + (err.message || "permission denied") + "). Continuing without mic voiceover.", "info");
+          }
+        }
+
+        if (wantCam) {
+          try {
+            scr.camStream = await navigator.mediaDevices.getUserMedia({
+              video: { width: { ideal: 360 }, height: { ideal: 360 }, facingMode: "user" },
+              audio: false
+            });
+          } catch (err) {
+            showNotice("Webcam unavailable (" + (err.message || "permission denied") + "). Continuing without webcam overlay.", "info");
+          }
+        }
+
+        // Countdown after user grants stream so selection dialog doesn't consume countdown
+        const cd = Number($("scrCountdown").value) || 0;
+        if (cd > 0) {
+          await runCountdown(cd, $("scrCountdownOverlay"), $("scrCountdownNum"));
+        }
+
+        // Mix audio tracks via Web Audio API so system + mic work together cleanly
+        const finalTracks = [];
+        const hasSysAud = scr.displayStream.getAudioTracks().length > 0;
+        const hasMicAud = scr.micStream && scr.micStream.getAudioTracks().length > 0;
+
+        if (hasSysAud || hasMicAud) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          scr.audioCtx = new AudioCtx();
+          const dest = scr.audioCtx.createMediaStreamDestination();
+          scr.analyser = scr.audioCtx.createAnalyser();
+          scr.analyser.fftSize = 256;
+
+          if (hasSysAud) {
+            const sysSrc = scr.audioCtx.createMediaStreamSource(new MediaStream(scr.displayStream.getAudioTracks()));
+            sysSrc.connect(dest);
+            sysSrc.connect(scr.analyser);
+          }
+          if (hasMicAud) {
+            const micSrc = scr.audioCtx.createMediaStreamSource(scr.micStream);
+            micSrc.connect(dest);
+            micSrc.connect(scr.analyser);
+          }
+          dest.stream.getAudioTracks().forEach((t) => finalTracks.push(t));
+          startScrMeter();
+        }
+
+        // Video track: composite canvas if webcam PiP is active, else raw display track
+        let videoStreamForRecord;
+        $("scrEmpty").style.display = "none";
+        if (scr.camStream) {
+          const comp = $("scrCompositeCanvas");
+          const sTrack = scr.displayStream.getVideoTracks()[0];
+          const settings = sTrack.getSettings();
+          comp.width = settings.width || 1280;
+          comp.height = settings.height || 720;
+          comp.style.display = "block";
+          $("scrPreview").style.display = "none";
+
+          const sVid = document.createElement("video");
+          sVid.srcObject = scr.displayStream;
+          sVid.muted = true;
+          sVid.playsInline = true;
+          await sVid.play().catch(() => {});
+
+          const cVid = document.createElement("video");
+          cVid.srcObject = scr.camStream;
+          cVid.muted = true;
+          cVid.playsInline = true;
+          await cVid.play().catch(() => {});
+
+          scr.hiddenScreenVid = sVid;
+          scr.hiddenCamVid = cVid;
+
+          const ctx = comp.getContext("2d");
+          const drawLoop = () => {
+            if (!scr.displayStream) return;
+            ctx.drawImage(sVid, 0, 0, comp.width, comp.height);
+            if (cVid.readyState >= 2) {
+              const pos = $("scrPipPos").value;
+              const size = Math.round(Math.min(comp.width, comp.height) * 0.22);
+              const pad = Math.round(size * 0.14);
+              let x = comp.width - size - pad;
+              let y = comp.height - size - pad;
+              if (pos.startsWith("bl")) { x = pad; y = comp.height - size - pad; }
+              else if (pos.startsWith("tr")) { x = comp.width - size - pad; y = pad; }
+
+              ctx.save();
+              ctx.beginPath();
+              if (pos.endsWith("circle")) {
+                ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+              } else {
+                const r = 16;
+                ctx.roundRect ? ctx.roundRect(x, y, size, size, r) : ctx.rect(x, y, size, size);
+              }
+              ctx.closePath();
+              ctx.clip();
+
+              // Center-crop webcam feed into square PiP
+              const cw = cVid.videoWidth || size;
+              const ch = cVid.videoHeight || size;
+              const side = Math.min(cw, ch);
+              const sx = (cw - side) / 2;
+              const sy = (ch - side) / 2;
+              ctx.drawImage(cVid, sx, sy, side, side, x, y, size, size);
+              ctx.restore();
+
+              ctx.save();
+              ctx.strokeStyle = "rgba(52, 211, 153, 0.9)";
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              if (pos.endsWith("circle")) {
+                ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+              } else {
+                ctx.roundRect ? ctx.roundRect(x, y, size, size, 16) : ctx.rect(x, y, size, size);
+              }
+              ctx.stroke();
+              ctx.restore();
+            }
+            scr.rafComposite = requestAnimationFrame(drawLoop);
+          };
+          drawLoop();
+
+          const canvasStream = comp.captureStream(fps);
+          canvasStream.getVideoTracks().forEach((t) => finalTracks.push(t));
+          videoStreamForRecord = new MediaStream(finalTracks);
+        } else {
+          const preview = $("scrPreview");
+          preview.srcObject = scr.displayStream;
+          preview.style.display = "block";
+          $("scrCompositeCanvas").style.display = "none";
+          scr.displayStream.getVideoTracks().forEach((t) => finalTracks.push(t));
+          videoStreamForRecord = new MediaStream(finalTracks);
+        }
+
+        // Stop automatically if user clicks browser's "Stop sharing" bar
+        scr.displayStream.getVideoTracks()[0].addEventListener("ended", () => {
+          if (scr.recording) stopScreenRecording();
+        });
+
+        scr.chunks = [];
+        scr.bytes = 0;
+        $("scrSizeEst").textContent = "0.0 MB";
+
+        const opts = { videoBitsPerSecond: Number($("scrBitrate").value) || 4500000 };
+        if (scr.mime) opts.mimeType = scr.mime;
+
+        try {
+          scr.recorder = new MediaRecorder(videoStreamForRecord, opts);
+        } catch {
+          scr.recorder = new MediaRecorder(videoStreamForRecord);
+        }
+
+        scr.recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            scr.chunks.push(e.data);
+            scr.bytes += e.data.size;
+            $("scrSizeEst").textContent = fmtBytes(scr.bytes);
+          }
+        };
+
+        scr.recorder.onstop = () => {
+          const finalMime = scr.recorder.mimeType || scr.mime || "video/webm";
+          const ext = finalMime.includes("mp4") ? "mp4" : "webm";
+          const blob = new Blob(scr.chunks, { type: finalMime });
+          const durText = fmtDuration(scr.elapsedMs);
+          stopAllScrStreams();
+          scr.recording = false;
+          scr.paused = false;
+          updateScrButtons();
+          if (blob.size > 0) {
+            addCapture({
+              type: "video",
+              name: "screen-" + timestampSlug(),
+              ext,
+              blob,
+              meta: durText
+            });
+            showNotice("Screen recording saved to Session Captures (" + durText + ", " + fmtBytes(blob.size) + ").", "ok");
+          }
+        };
+
+        scr.recording = true;
+        scr.paused = false;
+        scr.elapsedMs = 0;
+        scr.startMs = performance.now();
+        $("scrTimer").textContent = "00:00.0";
+        scr.recorder.start(500);
+        updateScrButtons();
+
+        scr.timerIv = setInterval(() => {
+          if (!scr.paused && scr.recording) {
+            const now = performance.now();
+            scr.elapsedMs += now - scr.startMs;
+            scr.startMs = now;
+            $("scrTimer").textContent = fmtDuration(scr.elapsedMs);
+          }
+        }, 100);
+      }
+
+      function startScrMeter() {
+        if (!scr.analyser) return;
+        const buf = new Uint8Array(scr.analyser.fftSize);
+        const tick = () => {
+          if (!scr.analyser) return;
+          scr.analyser.getByteTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i] - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / buf.length);
+          const db = rms > 0.0001 ? Math.max(-60, 20 * Math.log10(rms)) : -60;
+          const pct = Math.min(100, Math.max(0, ((db + 60) / 60) * 100));
+          $("scrMeterFill").style.width = pct.toFixed(1) + "%";
+          $("scrLevelVal").textContent = db <= -59 ? "-\u221E dB" : db.toFixed(1) + " dB";
+          scr.rafMeter = requestAnimationFrame(tick);
+        };
+        tick();
+      }
+
+      function togglePauseScreen() {
+        if (!scr.recording || !scr.recorder) return;
+        if (scr.paused) {
+          scr.recorder.resume();
+          scr.paused = false;
+          scr.startMs = performance.now();
+        } else {
+          scr.recorder.pause();
+          scr.paused = true;
+        }
+        updateScrButtons();
+      }
+
+      function stopScreenRecording() {
+        if (!scr.recording || !scr.recorder) return;
+        if (scr.recorder.state !== "inactive") {
+          scr.recorder.stop();
+        }
+      }
+
+      function snapScreenFrame() {
+        if (!scr.recording) return;
+        const c = document.createElement("canvas");
+        if (scr.camStream) {
+          const comp = $("scrCompositeCanvas");
+          c.width = comp.width;
+          c.height = comp.height;
+          c.getContext("2d").drawImage(comp, 0, 0);
+        } else {
+          const v = $("scrPreview");
+          if (!v.videoWidth) return;
+          c.width = v.videoWidth;
+          c.height = v.videoHeight;
+          c.getContext("2d").drawImage(v, 0, 0);
+        }
+        c.toBlob((blob) => {
+          if (!blob) return;
+          addCapture({
+            type: "image",
+            name: "frame-" + timestampSlug(),
+            ext: "png",
+            blob,
+            meta: c.width + "x" + c.height
+          });
+          showNotice("Frame snapped (" + c.width + "x" + c.height + ") and added to Session Captures.", "ok");
+        }, "image/png");
+      }
+
+      $("scrStartBtn").addEventListener("click", startScreenRecording);
+      $("scrStartHero").addEventListener("click", startScreenRecording);
+      $("scrPauseBtn").addEventListener("click", togglePauseScreen);
+      $("scrStopBtn").addEventListener("click", stopScreenRecording);
+      $("scrSnapBtn").addEventListener("click", snapScreenFrame);
+
+      /* =====================================================================
+         2. SCREENSHOT & ANNOTATION STUDIO
+         ===================================================================== */
+      const shot = {
+        tool: "arrow",
+        color: "#ef4444",
+        size: 4,
+        baseImg: null,
+        history: [], // array of ImageData snapshots for reliable undo + crop
+        drawing: false,
+        startX: 0,
+        startY: 0,
+        snapshot: null
+      };
+
+      const shotCanvas = $("shotCanvas");
+      const shotCtx = shotCanvas.getContext("2d", { willReadFrequently: true });
+
+      $("shotQuality").addEventListener("input", () => {
+        $("shotQualityVal").textContent = $("shotQuality").value + "%";
+      });
+      $("annoSize").addEventListener("input", () => {
+        shot.size = Number($("annoSize").value) || 4;
+        $("annoSizeVal").textContent = shot.size + " px";
+      });
+
+      document.querySelectorAll("[data-tool]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          shot.tool = btn.getAttribute("data-tool");
+          document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+      });
+
+      document.querySelectorAll("[data-color]").forEach((sw) => {
+        sw.addEventListener("click", () => {
+          shot.color = sw.getAttribute("data-color");
+          document.querySelectorAll("[data-color]").forEach((b) => b.classList.toggle("active", b === sw));
+        });
+      });
+
+      function updateShotButtons() {
+        const has = shot.history.length > 0;
+        $("shotUndoBtn").disabled = shot.history.length <= 1;
+        $("shotResetBtn").disabled = shot.history.length <= 1;
+        $("shotCopyBtn").disabled = !has;
+        $("shotSaveLibBtn").disabled = !has;
+        $("shotDownloadBtn").disabled = !has;
+        $("shotDims").textContent = has ? (shotCanvas.width + " x " + shotCanvas.height + " px") : "No image loaded";
+      }
+
+      function loadImageElementIntoAnnotator(img) {
+        shot.baseImg = img;
+        shotCanvas.width = img.naturalWidth || img.width;
+        shotCanvas.height = img.naturalHeight || img.height;
+        shotCtx.clearRect(0, 0, shotCanvas.width, shotCanvas.height);
+        shotCtx.drawImage(img, 0, 0);
+        shot.history = [shotCtx.getImageData(0, 0, shotCanvas.width, shotCanvas.height)];
+        $("shotEmpty").style.display = "none";
+        shotCanvas.style.display = "block";
+        updateShotButtons();
+      }
+
+      function loadImageBlobIntoAnnotator(blob) {
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          loadImageElementIntoAnnotator(img);
+          URL.revokeObjectURL(url);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showNotice("Could not decode image file.", "error");
+        };
+        img.src = url;
+      }
+
+      async function captureScreenShot() {
+        hideNotice();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          showNotice("Screen capture is unavailable in this browser. You can paste a screenshot with Ctrl+V or open an image file.", "error");
+          return;
+        }
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: "always" }, audio: false });
+        } catch (err) {
+          showNotice("Screen capture was canceled or blocked. You can also paste an image (Ctrl+V) or click Open Image.", "error");
+          return;
+        }
+
+        const delay = Number($("shotDelay").value) || 0;
+        if (delay > 0) {
+          await runCountdown(delay, $("shotCountdownOverlay"), $("shotCountdownNum"));
+        }
+
+        const vid = document.createElement("video");
+        vid.srcObject = stream;
+        vid.muted = true;
+        vid.playsInline = true;
+        await vid.play().catch(() => {});
+
+        // Wait one frame for video dimensions to populate
+        await new Promise((r) => setTimeout(r, 140));
+        const w = vid.videoWidth || 1280;
+        const h = vid.videoHeight || 720;
+        shotCanvas.width = w;
+        shotCanvas.height = h;
+        shotCtx.drawImage(vid, 0, 0, w, h);
+        stream.getTracks().forEach((t) => t.stop());
+
+        shot.history = [shotCtx.getImageData(0, 0, w, h)];
+        $("shotEmpty").style.display = "none";
+        shotCanvas.style.display = "block";
+        updateShotButtons();
+        showNotice("Screenshot captured (" + w + "x" + h + "). Use the toolbar above to crop, blur, or annotate.", "ok");
+      }
+
+      function getCanvasPoint(evt) {
+        const rect = shotCanvas.getBoundingClientRect();
+        const scaleX = shotCanvas.width / rect.width;
+        const scaleY = shotCanvas.height / rect.height;
+        return {
+          x: (evt.clientX - rect.left) * scaleX,
+          y: (evt.clientY - rect.top) * scaleY
+        };
+      }
+
+      function drawArrow(ctx, x1, y1, x2, y2, width, color) {
+        const head = Math.max(12, width * 3.8);
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2 - Math.cos(angle) * head * 0.55, y2 - Math.sin(angle) * head * 0.55);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function pixelateRect(ctx, rx, ry, rw, rh, block) {
+        const x = Math.max(0, Math.floor(rx));
+        const y = Math.max(0, Math.floor(ry));
+        const w = Math.min(shotCanvas.width - x, Math.floor(rw));
+        const h = Math.min(shotCanvas.height - y, Math.floor(rh));
+        if (w <= 2 || h <= 2) return;
+        const imgData = ctx.getImageData(x, y, w, h);
+        const d = imgData.data;
+        const b = Math.max(6, block * 2);
+        for (let py = 0; py < h; py += b) {
+          for (let px = 0; px < w; px += b) {
+            let r = 0, g = 0, bl = 0, cnt = 0;
+            for (let dy = 0; dy < b && py + dy < h; dy++) {
+              for (let dx = 0; dx < b && px + dx < w; dx++) {
+                const idx = ((py + dy) * w + (px + dx)) * 4;
+                r += d[idx]; g += d[idx + 1]; bl += d[idx + 2]; cnt++;
+              }
+            }
+            r = Math.round(r / cnt); g = Math.round(g / cnt); bl = Math.round(bl / cnt);
+            for (let dy = 0; dy < b && py + dy < h; dy++) {
+              for (let dx = 0; dx < b && px + dx < w; dx++) {
+                const idx = ((py + dy) * w + (px + dx)) * 4;
+                d[idx] = r; d[idx + 1] = g; d[idx + 2] = bl;
+              }
+            }
+          }
+        }
+        ctx.putImageData(imgData, x, y);
+      }
+
+      shotCanvas.addEventListener("pointerdown", (e) => {
+        if (!shot.history.length) return;
+        shotCanvas.setPointerCapture(e.pointerId);
+        const pt = getCanvasPoint(e);
+        shot.drawing = true;
+        shot.startX = pt.x;
+        shot.startY = pt.y;
+        shot.snapshot = shotCtx.getImageData(0, 0, shotCanvas.width, shotCanvas.height);
+
+        if (shot.tool === "text") {
+          const txt = ($("annoTextVal").value || "").trim() || "Note";
+          const fontSize = Math.max(18, shot.size * 4.5);
+          shotCtx.save();
+          shotCtx.font = `700 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
+          const m = shotCtx.measureText(txt);
+          const padX = 10, padY = 6;
+          shotCtx.fillStyle = "rgba(11, 14, 20, 0.82)";
+          shotCtx.fillRect(pt.x - padX, pt.y - fontSize - padY / 2, m.width + padX * 2, fontSize + padY * 2);
+          shotCtx.fillStyle = shot.color;
+          shotCtx.fillText(txt, pt.x, pt.y);
+          shotCtx.restore();
+          shot.history.push(shotCtx.getImageData(0, 0, shotCanvas.width, shotCanvas.height));
+          shot.drawing = false;
+          updateShotButtons();
+          return;
+        }
+
+        if (shot.tool === "pen" || shot.tool === "highlight") {
+          shotCtx.save();
+          shotCtx.strokeStyle = shot.color;
+          shotCtx.globalAlpha = shot.tool === "highlight" ? 0.36 : 1;
+          shotCtx.lineWidth = shot.tool === "highlight" ? shot.size * 4.5 : shot.size * 1.4;
+          shotCtx.lineCap = "round";
+          shotCtx.lineJoin = "round";
+          shotCtx.beginPath();
+          shotCtx.moveTo(pt.x, pt.y);
+        }
+      });
+
+      shotCanvas.addEventListener("pointermove", (e) => {
+        if (!shot.drawing) return;
+        const pt = getCanvasPoint(e);
+
+        if (shot.tool === "pen" || shot.tool === "highlight") {
+          shotCtx.lineTo(pt.x, pt.y);
+          shotCtx.stroke();
+          return;
+        }
+
+        shotCtx.putImageData(shot.snapshot, 0, 0);
+        const rx = Math.min(shot.startX, pt.x);
+        const ry = Math.min(shot.startY, pt.y);
+        const rw = Math.abs(pt.x - shot.startX);
+        const rh = Math.abs(pt.y - shot.startY);
+
+        if (shot.tool === "arrow") {
+          drawArrow(shotCtx, shot.startX, shot.startY, pt.x, pt.y, Math.max(3, shot.size * 1.2), shot.color);
+        } else if (shot.tool === "rect") {
+          shotCtx.save();
+          shotCtx.strokeStyle = shot.color;
+          shotCtx.lineWidth = Math.max(3, shot.size * 1.2);
+          shotCtx.strokeRect(rx, ry, rw, rh);
+          shotCtx.restore();
+        } else if (shot.tool === "blur") {
+          pixelateRect(shotCtx, rx, ry, rw, rh, shot.size);
+          shotCtx.save();
+          shotCtx.strokeStyle = "rgba(255,255,255,0.65)";
+          shotCtx.setLineDash([6, 4]);
+          shotCtx.lineWidth = 2;
+          shotCtx.strokeRect(rx, ry, rw, rh);
+          shotCtx.restore();
+        } else if (shot.tool === "crop") {
+          shotCtx.save();
+          shotCtx.fillStyle = "rgba(0,0,0,0.45)";
+          shotCtx.fillRect(0, 0, shotCanvas.width, ry);
+          shotCtx.fillRect(0, ry + rh, shotCanvas.width, shotCanvas.height - (ry + rh));
+          shotCtx.fillRect(0, ry, rx, rh);
+          shotCtx.fillRect(rx + rw, ry, shotCanvas.width - (rx + rw), rh);
+          shotCtx.strokeStyle = "#34d399";
+          shotCtx.lineWidth = 2;
+          shotCtx.strokeRect(rx, ry, rw, rh);
+          shotCtx.restore();
+        }
+      });
+
+      shotCanvas.addEventListener("pointerup", (e) => {
+        if (!shot.drawing) return;
+        shot.drawing = false;
+        const pt = getCanvasPoint(e);
+
+        if (shot.tool === "pen" || shot.tool === "highlight") {
+          shotCtx.restore();
+          shot.history.push(shotCtx.getImageData(0, 0, shotCanvas.width, shotCanvas.height));
+          updateShotButtons();
+          return;
+        }
+
+        const rx = Math.min(shot.startX, pt.x);
+        const ry = Math.min(shot.startY, pt.y);
+        const rw = Math.abs(pt.x - shot.startX);
+        const rh = Math.abs(pt.y - shot.startY);
+
+        if (shot.tool === "blur") {
+          shotCtx.putImageData(shot.snapshot, 0, 0);
+          pixelateRect(shotCtx, rx, ry, rw, rh, shot.size);
+          shot.history.push(shotCtx.getImageData(0, 0, shotCanvas.width, shotCanvas.height));
+        } else if (shot.tool === "crop") {
+          shotCtx.putImageData(shot.snapshot, 0, 0);
+          if (rw > 12 && rh > 12) {
+            const cropped = shotCtx.getImageData(Math.floor(rx), Math.floor(ry), Math.floor(rw), Math.floor(rh));
+            shotCanvas.width = cropped.width;
+            shotCanvas.height = cropped.height;
+            shotCtx.putImageData(cropped, 0, 0);
+            shot.history.push(shotCtx.getImageData(0, 0, shotCanvas.width, shotCanvas.height));
+          }
+        } else {
+          shot.history.push(shotCtx.getImageData(0, 0, shotCanvas.width, shotCanvas.height));
+        }
+        updateShotButtons();
+      });
+
+      $("shotUndoBtn").addEventListener("click", () => {
+        if (shot.history.length <= 1) return;
+        shot.history.pop();
+        const prev = shot.history[shot.history.length - 1];
+        shotCanvas.width = prev.width;
+        shotCanvas.height = prev.height;
+        shotCtx.putImageData(prev, 0, 0);
+        updateShotButtons();
+      });
+
+      $("shotResetBtn").addEventListener("click", () => {
+        if (shot.history.length <= 1) return;
+        const first = shot.history[0];
+        shot.history = [first];
+        shotCanvas.width = first.width;
+        shotCanvas.height = first.height;
+        shotCtx.putImageData(first, 0, 0);
+        updateShotButtons();
+      });
+
+      function exportShotBlob() {
+        const mime = $("shotFormat").value;
+        const q = (Number($("shotQuality").value) || 92) / 100;
+        const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
+        return new Promise((resolve) => {
+          shotCanvas.toBlob((blob) => resolve({ blob, ext }), mime, q);
+        });
+      }
+
+      $("shotDownloadBtn").addEventListener("click", async () => {
+        if (!shot.history.length) return;
+        const { blob, ext } = await exportShotBlob();
+        if (blob) triggerDownload(blob, "screenshot-" + timestampSlug() + "." + ext);
+      });
+
+      $("shotSaveLibBtn").addEventListener("click", async () => {
+        if (!shot.history.length) return;
+        const { blob, ext } = await exportShotBlob();
+        if (!blob) return;
+        addCapture({
+          type: "image",
+          name: "screenshot-" + timestampSlug(),
+          ext,
+          blob,
+          meta: shotCanvas.width + "x" + shotCanvas.height
+        });
+        showNotice("Annotated screenshot saved to Session Captures.", "ok");
+      });
+
+      $("shotCopyBtn").addEventListener("click", async () => {
+        if (!shot.history.length) return;
+        try {
+          const blob = await new Promise((r) => shotCanvas.toBlob(r, "image/png"));
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          showNotice("Screenshot copied to clipboard.", "ok");
+        } catch {
+          showNotice("Clipboard write is restricted in this browser context. Use Download instead.", "error");
+        }
+      });
+
+      $("shotCaptureHero").addEventListener("click", captureScreenShot);
+      $("shotCaptureBtn").addEventListener("click", captureScreenShot);
+      $("shotUploadBtn").addEventListener("click", () => $("shotFileInput").click());
+      $("shotOpenBtn2").addEventListener("click", () => $("shotFileInput").click());
+      $("shotFileInput").addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) loadImageBlobIntoAnnotator(file);
+        e.target.value = "";
+      });
+
+      // Paste image from clipboard anywhere while in Screenshot mode
+      window.addEventListener("paste", (e) => {
+        if (state.mode !== "screenshot") return;
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (const it of items) {
+          if (it.type.startsWith("image/")) {
+            const file = it.getAsFile();
+            if (file) {
+              loadImageBlobIntoAnnotator(file);
+              showNotice("Pasted image from clipboard into markup canvas.", "ok");
+              break;
+            }
+          }
+        }
+      });
+
+      /* =====================================================================
+         3. AUDIO RECORDER (WITH LOSSLESS WAV ENCODER & DUAL VISUALIZER)
+         ===================================================================== */
+      const aud = {
+        recording: false,
+        paused: false,
+        recorder: null,
+        chunks: [],
+        bytes: 0,
+        streams: [],
+        audioCtx: null,
+        analyser: null,
+        gainNode: null,
+        rafViz: 0,
+        startMs: 0,
+        elapsedMs: 0,
+        timerIv: 0,
+        peakDb: -60,
+        markers: []
+      };
+
+      $("audGain").addEventListener("input", () => {
+        const pct = Number($("audGain").value) || 100;
+        $("audGainVal").textContent = pct + "%";
+        if (aud.gainNode) aud.gainNode.gain.value = pct / 100;
+      });
+
+      $("audSource").addEventListener("change", () => {
+        $("audDeviceWrap").style.display = $("audSource").value === "system" ? "none" : "flex";
+      });
+
+      async function refreshAudioDevices() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const mics = devices.filter((d) => d.kind === "audioinput");
+          const sel = $("audDevice");
+          const prev = sel.value;
+          sel.innerHTML = '<option value="">Default Microphone</option>';
+          mics.forEach((d, i) => {
+            const opt = document.createElement("option");
+            opt.value = d.deviceId;
+            opt.textContent = d.label || ("Microphone " + (i + 1));
+            sel.appendChild(opt);
+          });
+          if (prev) sel.value = prev;
+        } catch {
+          // ignore before permission grant
+        }
+      }
+      $("audRefreshDevices").addEventListener("click", refreshAudioDevices);
+
+      function drawIdleAudioCanvases() {
+        const wCan = $("audWaveCanvas");
+        const sCan = $("audSpecCanvas");
+        const wCtx = wCan.getContext("2d");
+        const sCtx = sCan.getContext("2d");
+
+        wCtx.fillStyle = "#0a0f18";
+        wCtx.fillRect(0, 0, wCan.width, wCan.height);
+        wCtx.strokeStyle = "rgba(52, 211, 153, 0.25)";
+        wCtx.lineWidth = 1.5;
+        wCtx.beginPath();
+        wCtx.moveTo(0, wCan.height / 2);
+        wCtx.lineTo(wCan.width, wCan.height / 2);
+        wCtx.stroke();
+        wCtx.fillStyle = "#64748b";
+        wCtx.font = '500 12px "JetBrains Mono", monospace';
+        wCtx.fillText("WAVEFORM OSCILLOSCOPE", 14, 22);
+
+        sCtx.fillStyle = "#0a0f18";
+        sCtx.fillRect(0, 0, sCan.width, sCan.height);
+        sCtx.fillStyle = "#64748b";
+        sCtx.font = '500 12px "JetBrains Mono", monospace';
+        sCtx.fillText("FREQUENCY SPECTRUM", 14, 22);
+      }
+
+      function updateAudButtons() {
+        $("audStartBtn").disabled = aud.recording;
+        $("audPauseBtn").disabled = !aud.recording;
+        $("audPauseBtn").textContent = aud.paused ? "Resume" : "Pause";
+        $("audMarkerBtn").disabled = !aud.recording;
+        $("audStopBtn").disabled = !aud.recording;
+
+        const st = $("audRecState");
+        st.className = "rec-state" + (aud.recording ? (aud.paused ? " paused" : " live") : "");
+        $("audRecLabel").textContent = !aud.recording ? "Idle" : aud.paused ? "Paused" : "Recording";
+      }
+
+      function renderAudMarkers() {
+        const row = $("audMarkersRow");
+        row.innerHTML = "<span>Markers:</span>";
+        $("audMarkerCount").textContent = String(aud.markers.length);
+        if (!aud.markers.length) {
+          const sp = document.createElement("span");
+          sp.className = "sec-meta";
+          sp.textContent = "None yet \u2014 click Add Marker while recording";
+          row.appendChild(sp);
+          return;
+        }
+        aud.markers.forEach((sec, idx) => {
+          const tag = document.createElement("span");
+          tag.className = "marker-btn";
+          tag.textContent = "#" + (idx + 1) + " " + fmtDuration(sec * 1000);
+          row.appendChild(tag);
+        });
+      }
+
+      function encodeWavFromAudioBuffer(buffer) {
+        const numCh = buffer.numberOfChannels;
+        const sampleRate = buffer.sampleRate;
+        const len = buffer.length;
+        const dataBytes = len * numCh * 2;
+        const ab = new ArrayBuffer(44 + dataBytes);
+        const view = new DataView(ab);
+
+        const writeStr = (off, str) => {
+          for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+        };
+        writeStr(0, "RIFF");
+        view.setUint32(4, 36 + dataBytes, true);
+        writeStr(8, "WAVE");
+        writeStr(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true); // PCM
+        view.setUint16(22, numCh, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * numCh * 2, true);
+        view.setUint16(32, numCh * 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, "data");
+        view.setUint32(40, dataBytes, true);
+
+        const channels = [];
+        for (let ch = 0; ch < numCh; ch++) channels.push(buffer.getChannelData(ch));
+
+        let offset = 44;
+        for (let i = 0; i < len; i++) {
+          for (let ch = 0; ch < numCh; ch++) {
+            const s = Math.max(-1, Math.min(1, channels[ch][i]));
+            view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+            offset += 2;
+          }
+        }
+        return new Blob([ab], { type: "audio/wav" });
+      }
+
+      function stopAllAudStreams() {
+        clearInterval(aud.timerIv);
+        cancelAnimationFrame(aud.rafViz);
+        aud.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
+        aud.streams = [];
+        if (aud.audioCtx) {
+          aud.audioCtx.close().catch(() => {});
+          aud.audioCtx = null;
+        }
+        aud.analyser = null;
+        aud.gainNode = null;
+        drawIdleAudioCanvases();
+      }
+
+      async function startAudioRecording() {
+        hideNotice();
+        const sourceMode = $("audSource").value;
+        const devId = $("audDevice").value;
+        const noise = $("audNoise").checked;
+        const echo = $("audEcho").checked;
+
+        aud.streams = [];
+        try {
+          if (sourceMode === "mic" || sourceMode === "both") {
+            const constraints = {
+              audio: {
+                deviceId: devId ? { exact: devId } : undefined,
+                noiseSuppression: noise,
+                echoCancellation: echo,
+                autoGainControl: true
+              }
+            };
+            const mic = await navigator.mediaDevices.getUserMedia(constraints);
+            aud.streams.push(mic);
+            refreshAudioDevices();
+          }
+          if (sourceMode === "system" || sourceMode === "both") {
+            const disp = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+            disp.getVideoTracks().forEach((t) => t.stop());
+            if (!disp.getAudioTracks().length) {
+              showNotice("No system/tab audio track was shared. Make sure to check 'Share audio' in the browser dialog.", "error");
+              stopAllAudStreams();
+              return;
+            }
+            aud.streams.push(disp);
+          }
+        } catch (err) {
+          showNotice("Could not access audio input: " + (err.message || "permission denied"), "error");
+          stopAllAudStreams();
+          return;
+        }
+
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        aud.audioCtx = new AudioCtx();
+        const dest = aud.audioCtx.createMediaStreamDestination();
+        aud.gainNode = aud.audioCtx.createGain();
+        aud.gainNode.gain.value = (Number($("audGain").value) || 100) / 100;
+        aud.analyser = aud.audioCtx.createAnalyser();
+        aud.analyser.fftSize = 2048;
+
+        aud.streams.forEach((s) => {
+          const src = aud.audioCtx.createMediaStreamSource(new MediaStream(s.getAudioTracks()));
+          src.connect(aud.gainNode);
+        });
+        aud.gainNode.connect(aud.analyser);
+        aud.gainNode.connect(dest);
+
+        $("audSampleLabel").textContent = (aud.audioCtx.sampleRate / 1000).toFixed(1) + " kHz";
+        $("audChannelsLabel").textContent = dest.channelCount === 1 ? "Mono" : "Stereo";
+
+        const audioMime = pickSupportedMime(["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"]);
+        aud.chunks = [];
+        aud.bytes = 0;
+        aud.peakDb = -60;
+        aud.markers = [];
+        renderAudMarkers();
+        $("audSizeEst").textContent = "0.0 KB";
+
+        try {
+          aud.recorder = audioMime ? new MediaRecorder(dest.stream, { mimeType: audioMime }) : new MediaRecorder(dest.stream);
+        } catch {
+          aud.recorder = new MediaRecorder(dest.stream);
+        }
+
+        aud.recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            aud.chunks.push(e.data);
+            aud.bytes += e.data.size;
+            $("audSizeEst").textContent = fmtBytes(aud.bytes);
+          }
+        };
+
+        aud.recorder.onstop = async () => {
+          const rawMime = aud.recorder.mimeType || audioMime || "audio/webm";
+          const rawBlob = new Blob(aud.chunks, { type: rawMime });
+          const durText = fmtDuration(aud.elapsedMs);
+          const savedMarkers = [...aud.markers];
+          const wantWav = $("audFormat").value === "wav";
+          stopAllAudStreams();
+          aud.recording = false;
+          aud.paused = false;
+          updateAudButtons();
+
+          if (!rawBlob.size) return;
+
+          if (wantWav) {
+            try {
+              const arrBuf = await rawBlob.arrayBuffer();
+              const AudioCtx2 = window.AudioContext || window.webkitAudioContext;
+              const decCtx = new AudioCtx2();
+              const decoded = await decCtx.decodeAudioData(arrBuf);
+              await decCtx.close();
+              const wavBlob = encodeWavFromAudioBuffer(decoded);
+              addCapture({
+                type: "audio",
+                name: "audio-" + timestampSlug(),
+                ext: "wav",
+                blob: wavBlob,
+                meta: durText,
+                markers: savedMarkers
+              });
+              showNotice("Lossless WAV recording saved (" + durText + ", " + fmtBytes(wavBlob.size) + ").", "ok");
+              return;
+            } catch {
+              // Fallback to native blob if decode fails
+            }
+          }
+
+          const ext = rawMime.includes("ogg") ? "ogg" : rawMime.includes("mp4") ? "m4a" : "webm";
+          addCapture({
+            type: "audio",
+            name: "audio-" + timestampSlug(),
+            ext,
+            blob: rawBlob,
+            meta: durText,
+            markers: savedMarkers
+          });
+          showNotice("Audio recording saved (" + durText + ", " + fmtBytes(rawBlob.size) + ").", "ok");
+        };
+
+        aud.recording = true;
+        aud.paused = false;
+        aud.elapsedMs = 0;
+        aud.startMs = performance.now();
+        $("audTimer").textContent = "00:00.0";
+        aud.recorder.start(300);
+        updateAudButtons();
+        startAudioVisualizer();
+
+        aud.timerIv = setInterval(() => {
+          if (!aud.paused && aud.recording) {
+            const now = performance.now();
+            aud.elapsedMs += now - aud.startMs;
+            aud.startMs = now;
+            $("audTimer").textContent = fmtDuration(aud.elapsedMs);
+          }
+        }, 100);
+      }
+
+      function startAudioVisualizer() {
+        const wCan = $("audWaveCanvas");
+        const sCan = $("audSpecCanvas");
+        const wCtx = wCan.getContext("2d");
+        const sCtx = sCan.getContext("2d");
+        const timeData = new Uint8Array(aud.analyser.fftSize);
+        const freqData = new Uint8Array(aud.analyser.frequencyBinCount);
+
+        const draw = () => {
+          if (!aud.analyser) return;
+          aud.analyser.getByteTimeDomainData(timeData);
+          aud.analyser.getByteFrequencyData(freqData);
+
+          // RMS dB
+          let sum = 0;
+          for (let i = 0; i < timeData.length; i++) {
+            const v = (timeData[i] - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / timeData.length);
+          const db = rms > 0.0001 ? Math.max(-60, 20 * Math.log10(rms)) : -60;
+          if (db > aud.peakDb) aud.peakDb = db;
+          $("audDbVal").textContent = db <= -59 ? "-\u221E dB" : db.toFixed(1) + " dB";
+          $("audPeakVal").textContent = aud.peakDb <= -59 ? "-\u221E dB" : aud.peakDb.toFixed(1) + " dB";
+
+          // Waveform
+          wCtx.fillStyle = "#0a0f18";
+          wCtx.fillRect(0, 0, wCan.width, wCan.height);
+          wCtx.strokeStyle = "#34d399";
+          wCtx.lineWidth = 2;
+          wCtx.beginPath();
+          const slice = wCan.width / timeData.length;
+          for (let i = 0; i < timeData.length; i++) {
+            const y = (timeData[i] / 255) * wCan.height;
+            if (i === 0) wCtx.moveTo(0, y);
+            else wCtx.lineTo(i * slice, y);
+          }
+          wCtx.stroke();
+
+          // Spectrum bars
+          sCtx.fillStyle = "#0a0f18";
+          sCtx.fillRect(0, 0, sCan.width, sCan.height);
+          const bars = 72;
+          const step = Math.floor((freqData.length * 0.65) / bars);
+          const bw = (sCan.width - 20) / bars;
+          for (let i = 0; i < bars; i++) {
+            const val = freqData[i * step] / 255;
+            const h = Math.max(2, val * (sCan.height - 20));
+            sCtx.fillStyle = val > 0.8 ? "#f59e0b" : val > 0.45 ? "#38bdf8" : "#34d399";
+            sCtx.fillRect(10 + i * bw, sCan.height - h - 8, bw - 3, h);
+          }
+
+          aud.rafViz = requestAnimationFrame(draw);
+        };
+        draw();
+      }
+
+      $("audStartBtn").addEventListener("click", startAudioRecording);
+      $("audPauseBtn").addEventListener("click", () => {
+        if (!aud.recording || !aud.recorder) return;
+        if (aud.paused) {
+          aud.recorder.resume();
+          aud.paused = false;
+          aud.startMs = performance.now();
+        } else {
+          aud.recorder.pause();
+          aud.paused = true;
+        }
+        updateAudButtons();
+      });
+      $("audMarkerBtn").addEventListener("click", () => {
+        if (!aud.recording) return;
+        aud.markers.push(Number((aud.elapsedMs / 1000).toFixed(1)));
+        renderAudMarkers();
+      });
+      $("audStopBtn").addEventListener("click", () => {
+        if (!aud.recording || !aud.recorder) return;
+        if (aud.recorder.state !== "inactive") aud.recorder.stop();
+      });
+
+      // Space bar pauses/resumes active recording when not typing in an input
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+          if (state.mode === "screen" && scr.recording) {
+            e.preventDefault();
+            togglePauseScreen();
+          } else if (state.mode === "audio" && aud.recording) {
+            e.preventDefault();
+            $("audPauseBtn").click();
+          }
+        }
+      });
+
+      // Initial draw
+      drawIdleAudioCanvases();
+      updateScrButtons();
+      updateShotButtons();
+      updateAudButtons();
+    })();
+  </script>
+</body>
+</html>

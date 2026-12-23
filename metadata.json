@@ -1,0 +1,5 @@
+{
+  "name": "MinorTools — Utility Launcher",
+  "description": "Central launcher for all utilities in MinorTools. Any HTML tool added to the project folder appears here automatically and opens in one click.",
+  "requestFramePermissions": ["microphone", "camera"]
+}

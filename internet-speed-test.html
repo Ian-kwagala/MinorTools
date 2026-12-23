@@ -1,0 +1,2669 @@
+<!DOCTYPE html>
+<!--
+  =============================================================================
+  Internet Speed Test (`internet-speed-test.html`) — Single-File MinorTools Utility
+  =============================================================================
+  File Organization:
+    1. STYLES (CSS)        : `<style>` inside `<head>`
+    2. MARKUP (HTML)       : `<body>` speedometer, waveform, capabilities & history
+    3. FRONTEND LOGIC (JS) : `<script>` adaptive download/upload/ping/jitter engine
+    (100% self-contained single HTML file — uses Cloudflare Global Edge with
+    automatic fallback to the MinorTools host probe endpoint.)
+  =============================================================================
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Internet Speed Test — Download, Upload, Ping &amp; Jitter</title>
+  <meta
+    name="description"
+    content="Measure real-time download speed, upload speed, idle &amp; loaded latency, jitter, and streaming or gaming readiness with a live throughput graph and exportable history."
+  />
+  <meta name="tool-name" content="Internet Speed Test" />
+  <meta name="tool-category" content="Network &amp; Internet" />
+  <meta name="tool-runtime" content="Browser" />
+
+  <!-- Embedded SVG favicon (calibrated speedometer dial in emerald & sky) -->
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230b1120'/%3E%3Cpath d='M14 44a20 20 0 1 1 36 0' fill='none' stroke='%23334155' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M14 44a20 20 0 0 1 28-18' fill='none' stroke='%2334d399' stroke-width='5' stroke-linecap='round'/%3E%3Cline x1='32' y1='40' x2='44' y2='24' stroke='%2338bdf8' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='40' r='4' fill='%23f8fafc'/%3E%3C/svg%3E"
+  />
+
+  <!-- Domain-calibrated typography: Plus Jakarta Sans + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- =====================================================================
+       1. STYLES (CSS)
+       ===================================================================== -->
+  <style>
+    :root {
+      --bg-canvas: #0b0e14;
+      --bg-panel: #111622;
+      --bg-panel-alt: #151c2b;
+      --bg-control: #182133;
+
+      --border-hairline: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent-down: #34d399;
+      --accent-down-soft: rgba(52, 211, 153, 0.14);
+      --accent-up: #38bdf8;
+      --accent-up-soft: rgba(56, 189, 248, 0.14);
+      --accent-ping: #f59e0b;
+      --accent-ping-soft: rgba(245, 158, 11, 0.14);
+      --accent-danger: #f87171;
+      --accent-danger-soft: rgba(248, 113, 113, 0.14);
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      color-scheme: dark;
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.55;
+      letter-spacing: 0.008em;
+    }
+
+    /* Accessible keyboard focus ring */
+    :focus-visible {
+      outline: 2px solid var(--accent-down);
+      outline-offset: 2px;
+    }
+
+    /* --------------------------------------------------------------------------
+       Top Bar (Strict 3-Zone Contract: Brand — Nav Links — Primary Action)
+       -------------------------------------------------------------------------- */
+    .top-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 14, 20, 0.9);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .top-bar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-primary);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .brand-link:hover {
+      color: var(--accent-down);
+    }
+
+    .top-nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .top-nav a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding-bottom: 2px;
+      border-bottom: 1px solid transparent;
+      transition: color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+    }
+
+    .top-nav a:hover {
+      color: var(--text-primary);
+      border-bottom-color: var(--border-strong);
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 18px;
+      min-height: 40px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: var(--accent-down);
+      color: #062118;
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: transform 150ms var(--ease-out), opacity 150ms var(--ease-out), background-color 150ms var(--ease-out);
+    }
+
+    .btn-primary:hover {
+      opacity: 0.92;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary.is-stop {
+      background: var(--accent-danger);
+      color: #2c0707;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 16px;
+      min-height: 40px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-panel-alt);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: var(--bg-control);
+    }
+
+    .btn-secondary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* --------------------------------------------------------------------------
+       Main Page Shell & Page Header
+       -------------------------------------------------------------------------- */
+    .main-shell {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    .page-intro {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .intro-copy {
+      max-width: 640px;
+    }
+
+    .back-crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-decoration: none;
+      margin-bottom: 8px;
+      transition: color 150ms var(--ease-out);
+    }
+
+    .back-crumb:hover {
+      color: var(--accent-down);
+    }
+
+    .page-title {
+      font-size: clamp(1.75rem, 3vw, 2.35rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      text-wrap: balance;
+      margin-bottom: 6px;
+    }
+
+    .page-subtitle {
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+    }
+
+    /* Interactive Control Bar (Unit / Server / Preset) */
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .segmented-group {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      min-height: 32px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .seg-btn.active {
+      background: var(--bg-control);
+      color: var(--text-primary);
+    }
+
+    .select-control {
+      appearance: none;
+      background: var(--bg-panel);
+      color: var(--text-primary);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 8px 32px 8px 12px;
+      min-height: 40px;
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+    }
+
+    .select-control:hover {
+      border-color: var(--border-strong);
+    }
+
+    /* --------------------------------------------------------------------------
+       Primary Split Console: Speedometer Stage (Left) + Telemetry & Graph (Right)
+       -------------------------------------------------------------------------- */
+    .console-grid {
+      display: grid;
+      grid-template-columns: minmax(340px, 430px) minmax(0, 1fr);
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Left Gauge Column */
+    .gauge-panel {
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .phase-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 24px;
+    }
+
+    .phase-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .phase-label.phase-down { color: var(--accent-down); }
+    .phase-label.phase-up { color: var(--accent-up); }
+    .phase-label.phase-ping { color: var(--accent-ping); }
+    .phase-label.phase-error { color: var(--accent-danger); }
+
+    .live-indicator-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      display: none;
+    }
+
+    .live-indicator-dot.visible {
+      display: inline-block;
+    }
+
+    .phase-elapsed {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* SVG Speedometer Dial */
+    .gauge-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 0;
+    }
+
+    .gauge-svg {
+      width: 100%;
+      max-width: 340px;
+      height: auto;
+      overflow: visible;
+    }
+
+    .gauge-track {
+      fill: none;
+      stroke: #1e293b;
+      stroke-width: 14;
+      stroke-linecap: round;
+    }
+
+    .gauge-progress {
+      fill: none;
+      stroke: var(--accent-down);
+      stroke-width: 14;
+      stroke-linecap: round;
+      transition: stroke 180ms var(--ease-out);
+    }
+
+    .gauge-tick-label {
+      fill: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-anchor: middle;
+      dominant-baseline: middle;
+    }
+
+    .gauge-needle {
+      transform-origin: 160px 160px;
+      transform: rotate(-120deg);
+      transition: transform 140ms var(--ease-out);
+    }
+
+    .gauge-readout {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .gauge-number {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 2.85rem;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: var(--text-primary);
+    }
+
+    .gauge-unit {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-top: 6px;
+    }
+
+    /* Step Progress Track */
+    .step-track {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .step-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .step-bar {
+      height: 4px;
+      border-radius: 2px;
+      background: #1e293b;
+      overflow: hidden;
+    }
+
+    .step-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--text-secondary);
+      transform-origin: left center;
+      transition: width 150ms linear;
+    }
+
+    .step-item[data-step="ping"] .step-fill { background: var(--accent-ping); }
+    .step-item[data-step="download"] .step-fill { background: var(--accent-down); }
+    .step-item[data-step="upload"] .step-fill { background: var(--accent-up); }
+
+    .step-caption {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      font-weight: 500;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .step-item.active .step-caption,
+    .step-item.done .step-caption {
+      color: var(--text-primary);
+    }
+
+    .gauge-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .gauge-actions .btn-primary {
+      flex: 1;
+      min-height: 44px;
+      font-size: 0.94rem;
+    }
+
+    /* Unboxed Connection Metadata Footer inside Gauge Panel */
+    .connection-meta {
+      padding-top: 14px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .connection-meta .mono-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .meta-sep {
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    /* Right Column: KPI Strip + Real-Time Oscilloscope */
+    .telemetry-panel {
+      gap: 24px;
+      justify-content: space-between;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-bottom: 1px solid var(--border-hairline);
+      padding-bottom: 20px;
+      gap: 16px;
+    }
+
+    .metric-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-right: 12px;
+      border-right: 1px solid var(--border-hairline);
+    }
+
+    .metric-cell:last-child {
+      border-right: none;
+      padding-right: 0;
+    }
+
+    .metric-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .metric-figure-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      color: var(--text-primary);
+    }
+
+    .metric-value.tone-down { color: var(--accent-down); }
+    .metric-value.tone-up { color: var(--accent-up); }
+    .metric-value.tone-ping { color: var(--accent-ping); }
+
+    .metric-unit {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .metric-sub {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    /* Real-Time Throughput Chart */
+    .chart-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .section-heading {
+      font-size: 1.02rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+    }
+
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .legend-swatch {
+      width: 14px;
+      height: 2px;
+      border-radius: 1px;
+    }
+
+    .legend-swatch.down { background: var(--accent-down); }
+    .legend-swatch.up { background: var(--accent-up); }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      height: 230px;
+      background: #0d121d;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.76rem;
+      color: var(--text-primary);
+      background: rgba(11, 14, 20, 0.9);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 5px 10px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 120ms ease;
+    }
+
+    .chart-tooltip.visible {
+      opacity: 1;
+    }
+
+    .chart-empty-hint {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      pointer-events: none;
+      text-align: center;
+      padding: 16px;
+    }
+
+    /* Loaded Latency / Bufferbloat Inline Strip */
+    .latency-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-hairline);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .latency-readings {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .latency-readings strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .verdict-text {
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .verdict-text.grade-good { color: var(--accent-down); }
+    .verdict-text.grade-fair { color: var(--accent-ping); }
+    .verdict-text.grade-poor { color: var(--accent-danger); }
+
+    /* --------------------------------------------------------------------------
+       Secondary Analytical Sections: Activity Readiness + Test History
+       -------------------------------------------------------------------------- */
+    .section-block {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .section-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .section-sub {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
+
+    .capabilities-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .cap-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .cap-name {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .cap-status {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .cap-status.ok { color: var(--accent-down); }
+    .cap-status.warn { color: var(--accent-ping); }
+    .cap-status.low { color: var(--accent-danger); }
+
+    .cap-detail {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* History Table */
+    .history-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .table-wrap {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      overflow-x: auto;
+    }
+
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      min-width: 680px;
+    }
+
+    .history-table th {
+      text-align: left;
+      padding: 12px 16px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-hairline);
+      white-space: nowrap;
+    }
+
+    .history-table td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .history-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .history-table td.num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .history-empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+
+    /* Subtle Feedback Banner */
+    .feedback-banner {
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 0.86rem;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .feedback-banner.visible {
+      display: flex;
+    }
+
+    .feedback-banner.is-error {
+      border-color: rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--border-hairline);
+      padding: 20px 24px;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
+    .footer-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-inner a {
+      color: var(--text-secondary);
+      text-decoration: none;
+    }
+
+    .footer-inner a:hover {
+      color: var(--text-primary);
+    }
+
+    /* Reduced motion respect */
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 980px) {
+      .console-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .metric-cell:nth-child(2) {
+        border-right: none;
+      }
+
+      .capabilities-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      .top-bar-inner {
+        padding: 12px 16px;
+        gap: 16px;
+      }
+
+      .top-nav {
+        display: none;
+      }
+
+      .main-shell {
+        padding: 24px 16px 48px;
+        gap: 24px;
+      }
+
+      .panel {
+        padding: 18px;
+      }
+
+      .capabilities-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .btn-primary,
+      .btn-secondary,
+      .select-control {
+        min-height: 44px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- =====================================================================
+       2. MARKUP (HTML)
+       ===================================================================== -->
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <a href="index.html" class="brand-link">
+        <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="15" fill="#151c2b" stroke="rgba(148,163,184,0.25)" stroke-width="3" />
+          <path d="M14 44a20 20 0 1 1 36 0" fill="none" stroke="#334155" stroke-width="5" stroke-linecap="round" />
+          <path d="M14 44a20 20 0 0 1 28-18" fill="none" stroke="#34d399" stroke-width="5" stroke-linecap="round" />
+          <line x1="32" y1="40" x2="44" y2="24" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" />
+          <circle cx="32" cy="40" r="4" fill="#f8fafc" />
+        </svg>
+        <span>Internet Speed Test</span>
+      </a>
+
+      <nav class="top-nav" aria-label="Page sections">
+        <a href="#speedometer">Speedometer</a>
+        <a href="#waveform">Live Graph</a>
+        <a href="#capabilities">Readiness</a>
+        <a href="#history">History</a>
+      </nav>
+
+      <button type="button" class="btn-primary" id="headerRunBtn">Start Test</button>
+    </div>
+  </header>
+
+  <main class="main-shell">
+    <!-- Page Introduction & Interactive Instrument Controls -->
+    <section class="page-intro">
+      <div class="intro-copy">
+        <a href="index.html" class="back-crumb">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          <span>Back to MinorTools</span>
+        </a>
+        <h1 class="page-title">Internet Speed Test</h1>
+        <p class="page-subtitle">
+          Measure real-time download and upload throughput, idle ping, jitter, and latency under load.
+        </p>
+      </div>
+
+      <div class="toolbar-controls" aria-label="Test configuration">
+        <div class="segmented-group" role="group" aria-label="Speed unit">
+          <button type="button" class="seg-btn active" data-unit="mbps" aria-pressed="true">Mbps</button>
+          <button type="button" class="seg-btn" data-unit="mbs" aria-pressed="false">MB/s</button>
+        </div>
+
+        <div class="segmented-group" role="group" aria-label="Test duration">
+          <button type="button" class="seg-btn" data-profile="quick" aria-pressed="false">Quick</button>
+          <button type="button" class="seg-btn active" data-profile="standard" aria-pressed="true">Standard</button>
+          <button type="button" class="seg-btn" data-profile="thorough" aria-pressed="false">Thorough</button>
+        </div>
+
+        <select id="endpointSelect" class="select-control" aria-label="Measurement server">
+          <option value="auto" selected>Server: Auto (Global Edge)</option>
+          <option value="cloudflare">Server: Cloudflare Edge</option>
+          <option value="host">Server: MinorTools Host</option>
+        </select>
+      </div>
+    </section>
+
+    <div id="feedbackBanner" class="feedback-banner" role="status" aria-live="polite">
+      <span id="feedbackText"></span>
+      <button type="button" class="btn-secondary" id="dismissBannerBtn" style="min-height: 30px; padding: 4px 10px;">Dismiss</button>
+    </div>
+
+    <!-- Primary Asymmetric Split Console -->
+    <section class="console-grid" id="speedometer" aria-label="Speedometer and real-time telemetry">
+      <!-- Left: Calibrated Logarithmic Speedometer -->
+      <div class="panel gauge-panel">
+        <div class="phase-header">
+          <div class="phase-label" id="phaseLabel">
+            <span class="live-indicator-dot" id="liveDot" aria-hidden="true"></span>
+            <span id="phaseLabelText">Ready to measure</span>
+          </div>
+          <span class="phase-elapsed" id="elapsedTimer">0.0 s</span>
+        </div>
+
+        <div class="gauge-stage">
+          <svg class="gauge-svg" viewBox="0 0 320 270" role="img" aria-label="Speedometer gauge">
+            <!-- Base 240-degree track arc (radius 118, center 160,160, from 150deg to 390deg) -->
+            <path
+              id="gaugeTrackPath"
+              class="gauge-track"
+              d="M 57.81 219.00 A 118 118 0 1 1 262.19 219.00"
+            />
+            <!-- Active progress arc -->
+            <path
+              id="gaugeProgressPath"
+              class="gauge-progress"
+              d="M 57.81 219.00 A 118 118 0 1 1 262.19 219.00"
+            />
+            <!-- Logarithmic scale ticks injected cleanly by script -->
+            <g id="gaugeTicks"></g>
+            <!-- Calibrated needle -->
+            <g id="gaugeNeedle" class="gauge-needle">
+              <line x1="160" y1="160" x2="160" y2="62" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" />
+              <circle cx="160" cy="160" r="8" fill="#0b0e14" stroke="#f8fafc" stroke-width="3" />
+            </g>
+          </svg>
+
+          <div class="gauge-readout">
+            <div class="gauge-number" id="gaugeValue">0.00</div>
+            <div class="gauge-unit" id="gaugeUnit">Mbps</div>
+          </div>
+        </div>
+
+        <!-- 3-Phase Progress Track -->
+        <div class="step-track" aria-label="Test stages">
+          <div class="step-item" data-step="ping" id="stepPing">
+            <div class="step-bar"><div class="step-fill" id="fillPing"></div></div>
+            <div class="step-caption"><span>Ping</span><span id="pctPing">—</span></div>
+          </div>
+          <div class="step-item" data-step="download" id="stepDownload">
+            <div class="step-bar"><div class="step-fill" id="fillDownload"></div></div>
+            <div class="step-caption"><span>Download</span><span id="pctDownload">—</span></div>
+          </div>
+          <div class="step-item" data-step="upload" id="stepUpload">
+            <div class="step-bar"><div class="step-fill" id="fillUpload"></div></div>
+            <div class="step-caption"><span>Upload</span><span id="pctUpload">—</span></div>
+          </div>
+        </div>
+
+        <div class="gauge-actions">
+          <button type="button" class="btn-primary" id="mainRunBtn">Start Speed Test</button>
+          <button type="button" class="btn-secondary" id="resetBtn">Reset</button>
+        </div>
+
+        <div class="connection-meta" id="connectionMeta">
+          <span>Target: <span class="mono-val" id="metaServer">Auto</span></span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span>IP: <span class="mono-val" id="metaIp">—</span></span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span>Link: <span class="mono-val" id="metaLink">Detecting</span></span>
+        </div>
+      </div>
+
+      <!-- Right: 4 Core Telemetry Readouts + Live Throughput Oscilloscope -->
+      <div class="panel telemetry-panel" id="waveform">
+        <div class="metrics-grid">
+          <div class="metric-cell">
+            <div class="metric-title"><span>Download</span></div>
+            <div class="metric-figure-row">
+              <span class="metric-value tone-down" id="valDown">—</span>
+              <span class="metric-unit unit-speed">Mbps</span>
+            </div>
+            <div class="metric-sub" id="subDown">Peak: —</div>
+          </div>
+
+          <div class="metric-cell">
+            <div class="metric-title"><span>Upload</span></div>
+            <div class="metric-figure-row">
+              <span class="metric-value tone-up" id="valUp">—</span>
+              <span class="metric-unit unit-speed">Mbps</span>
+            </div>
+            <div class="metric-sub" id="subUp">Peak: —</div>
+          </div>
+
+          <div class="metric-cell">
+            <div class="metric-title"><span>Idle Ping</span></div>
+            <div class="metric-figure-row">
+              <span class="metric-value tone-ping" id="valPing">—</span>
+              <span class="metric-unit">ms</span>
+            </div>
+            <div class="metric-sub" id="subPing">Min / Max: —</div>
+          </div>
+
+          <div class="metric-cell">
+            <div class="metric-title"><span>Jitter</span></div>
+            <div class="metric-figure-row">
+              <span class="metric-value" id="valJitter">—</span>
+              <span class="metric-unit">ms</span>
+            </div>
+            <div class="metric-sub" id="subJitter">Stability: —</div>
+          </div>
+        </div>
+
+        <div class="chart-section">
+          <div class="chart-header">
+            <h2 class="section-heading">Real-Time Throughput Curve</h2>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-swatch down"></span>Download</span>
+              <span class="legend-item"><span class="legend-swatch up"></span>Upload</span>
+            </div>
+          </div>
+
+          <div class="chart-wrap" id="chartWrap">
+            <svg class="chart-svg" id="chartSvg" viewBox="0 0 680 230" preserveAspectRatio="none" aria-label="Real-time download and upload throughput chart">
+              <defs>
+                <linearGradient id="gradDown" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#34d399" stop-opacity="0.22" />
+                  <stop offset="100%" stop-color="#34d399" stop-opacity="0.0" />
+                </linearGradient>
+                <linearGradient id="gradUp" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.20" />
+                  <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
+                </linearGradient>
+              </defs>
+              <g id="chartGrid"></g>
+              <path id="areaDown" fill="url(#gradDown)" d="" />
+              <path id="lineDown" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" d="" />
+              <path id="areaUp" fill="url(#gradUp)" d="" />
+              <path id="lineUp" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" d="" />
+              <line id="chartCrosshair" x1="0" y1="16" x2="0" y2="202" stroke="rgba(241,245,249,0.35)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden" />
+              <circle id="crosshairDotDown" r="4" fill="#34d399" stroke="#0b0e14" stroke-width="1.5" visibility="hidden" />
+              <circle id="crosshairDotUp" r="4" fill="#38bdf8" stroke="#0b0e14" stroke-width="1.5" visibility="hidden" />
+            </svg>
+            <div class="chart-tooltip" id="chartTooltip"></div>
+            <div class="chart-empty-hint" id="chartEmptyHint">
+              Start a speed test to plot live download and upload throughput samples.
+            </div>
+          </div>
+        </div>
+
+        <div class="latency-strip">
+          <div class="latency-readings">
+            <span>Loaded Down Ping: <strong id="valLoadedDown">—</strong></span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span>Loaded Up Ping: <strong id="valLoadedUp">—</strong></span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span>Data Transferred: <strong id="valTransferred">0.0 MB</strong></span>
+          </div>
+          <div class="verdict-text" id="connectionGrade">Run test for quality assessment</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Everyday Activity Readiness Matrix -->
+    <section class="section-block" id="capabilities" aria-label="Connection readiness assessment">
+      <div class="section-top">
+        <div>
+          <h2 class="section-heading">Real-World Activity Readiness</h2>
+          <p class="section-sub">Evaluated automatically from your measured download, upload, ping, and jitter.</p>
+        </div>
+      </div>
+
+      <div class="capabilities-grid">
+        <div class="cap-card">
+          <div class="cap-name">4K UHD Video Streaming</div>
+          <div class="cap-status" id="capStreamStatus">Pending test</div>
+          <div class="cap-detail" id="capStreamDetail">Requires at least 25 Mbps sustained download bandwidth.</div>
+        </div>
+
+        <div class="cap-card">
+          <div class="cap-name">HD Video Conferencing</div>
+          <div class="cap-status" id="capCallStatus">Pending test</div>
+          <div class="cap-detail" id="capCallDetail">Needs 10+ Mbps down, 5+ Mbps up, and steady low jitter.</div>
+        </div>
+
+        <div class="cap-card">
+          <div class="cap-name">Online Competitive Gaming</div>
+          <div class="cap-status" id="capGameStatus">Pending test</div>
+          <div class="cap-detail" id="capGameDetail">Relies primarily on ping under 45 ms and jitter under 15 ms.</div>
+        </div>
+
+        <div class="cap-card">
+          <div class="cap-name">Cloud Sync &amp; Large Uploads</div>
+          <div class="cap-status" id="capUploadStatus">Pending test</div>
+          <div class="cap-detail" id="capUploadDetail">Measures how quickly backups and video files leave your device.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Local Test History & Export -->
+    <section class="section-block" id="history" aria-label="Speed test history">
+      <div class="section-top">
+        <div>
+          <h2 class="section-heading">Recent Measurements</h2>
+          <p class="section-sub">Stored locally in your browser so you can compare results across networks.</p>
+        </div>
+
+        <div class="history-actions">
+          <button type="button" class="btn-secondary" id="copySummaryBtn" disabled>Copy Summary</button>
+          <button type="button" class="btn-secondary" id="exportCsvBtn" disabled>Export CSV</button>
+          <button type="button" class="btn-secondary" id="exportJsonBtn" disabled>Export JSON</button>
+          <button type="button" class="btn-secondary" id="clearHistoryBtn" disabled>Clear History</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Server</th>
+              <th>Download</th>
+              <th>Upload</th>
+              <th>Ping</th>
+              <th>Jitter</th>
+              <th>Quality</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <tr>
+              <td colspan="7" class="history-empty">No measurements recorded yet. Run your first speed test above.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Internet Speed Test · Part of <a href="index.html">MinorTools</a></span>
+      <span>No accounts or trackers · Measurements run directly from your browser</span>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       3. FRONTEND LOGIC (JavaScript)
+       ===================================================================== -->
+  <script>
+    (() => {
+      "use strict";
+
+      // -----------------------------------------------------------------------
+      // Constants & Configuration
+      // -----------------------------------------------------------------------
+      const HISTORY_KEY = "minortools_speedtest_history_v1";
+      const MAX_HISTORY = 20;
+      const GAUGE_SCALE_TICKS = [0, 1, 5, 10, 25, 50, 100, 250, 500, 1000];
+      const GAUGE_ARC_LENGTH = (240 / 360) * 2 * Math.PI * 118; // ~494.28px
+
+      const PROFILES = {
+        quick: {
+          pingCount: 8,
+          downDurationMs: 4000,
+          upDurationMs: 3500,
+          downConcurrency: 3,
+          upConcurrency: 2,
+          cfDownChunkBytes: 4 * 1024 * 1024,
+          cfUpChunkBytes: 1 * 1024 * 1024,
+          hostDownKb: 2048,
+          hostUpKb: 512,
+        },
+        standard: {
+          pingCount: 12,
+          downDurationMs: 6500,
+          upDurationMs: 5500,
+          downConcurrency: 4,
+          upConcurrency: 2,
+          cfDownChunkBytes: 10 * 1024 * 1024,
+          cfUpChunkBytes: 2 * 1024 * 1024,
+          hostDownKb: 4096,
+          hostUpKb: 1024,
+        },
+        thorough: {
+          pingCount: 18,
+          downDurationMs: 9500,
+          upDurationMs: 8000,
+          downConcurrency: 5,
+          upConcurrency: 3,
+          cfDownChunkBytes: 16 * 1024 * 1024,
+          cfUpChunkBytes: 4 * 1024 * 1024,
+          hostDownKb: 4096,
+          hostUpKb: 2048,
+        },
+      };
+
+      // -----------------------------------------------------------------------
+      // Runtime State
+      // -----------------------------------------------------------------------
+      let unitMode = "mbps"; // "mbps" | "mbs"
+      let profileMode = "standard";
+      let serverPref = "auto";
+      let isRunning = false;
+      let activeAbortController = null;
+      let activeXhrs = new Set();
+      let elapsedInterval = null;
+      let testStartTs = 0;
+      let totalBytesTransferred = 0;
+
+      let latestResult = null;
+      let downSeries = []; // [{ t, mbps }]
+      let upSeries = [];   // [{ t, mbps }]
+      let history = loadHistory();
+
+      // -----------------------------------------------------------------------
+      // DOM References
+      // -----------------------------------------------------------------------
+      const headerRunBtn = document.getElementById("headerRunBtn");
+      const mainRunBtn = document.getElementById("mainRunBtn");
+      const resetBtn = document.getElementById("resetBtn");
+      const endpointSelect = document.getElementById("endpointSelect");
+
+      const phaseLabel = document.getElementById("phaseLabel");
+      const phaseLabelText = document.getElementById("phaseLabelText");
+      const liveDot = document.getElementById("liveDot");
+      const elapsedTimer = document.getElementById("elapsedTimer");
+
+      const gaugeProgressPath = document.getElementById("gaugeProgressPath");
+      const gaugeNeedle = document.getElementById("gaugeNeedle");
+      const gaugeTicks = document.getElementById("gaugeTicks");
+      const gaugeValue = document.getElementById("gaugeValue");
+      const gaugeUnit = document.getElementById("gaugeUnit");
+
+      const stepPing = document.getElementById("stepPing");
+      const stepDownload = document.getElementById("stepDownload");
+      const stepUpload = document.getElementById("stepUpload");
+      const fillPing = document.getElementById("fillPing");
+      const fillDownload = document.getElementById("fillDownload");
+      const fillUpload = document.getElementById("fillUpload");
+      const pctPing = document.getElementById("pctPing");
+      const pctDownload = document.getElementById("pctDownload");
+      const pctUpload = document.getElementById("pctUpload");
+
+      const metaServer = document.getElementById("metaServer");
+      const metaIp = document.getElementById("metaIp");
+      const metaLink = document.getElementById("metaLink");
+
+      const valDown = document.getElementById("valDown");
+      const subDown = document.getElementById("subDown");
+      const valUp = document.getElementById("valUp");
+      const subUp = document.getElementById("subUp");
+      const valPing = document.getElementById("valPing");
+      const subPing = document.getElementById("subPing");
+      const valJitter = document.getElementById("valJitter");
+      const subJitter = document.getElementById("subJitter");
+      const valLoadedDown = document.getElementById("valLoadedDown");
+      const valLoadedUp = document.getElementById("valLoadedUp");
+      const valTransferred = document.getElementById("valTransferred");
+      const connectionGrade = document.getElementById("connectionGrade");
+
+      const chartWrap = document.getElementById("chartWrap");
+      const chartGrid = document.getElementById("chartGrid");
+      const lineDown = document.getElementById("lineDown");
+      const areaDown = document.getElementById("areaDown");
+      const lineUp = document.getElementById("lineUp");
+      const areaUp = document.getElementById("areaUp");
+      const chartCrosshair = document.getElementById("chartCrosshair");
+      const crosshairDotDown = document.getElementById("crosshairDotDown");
+      const crosshairDotUp = document.getElementById("crosshairDotUp");
+      const chartTooltip = document.getElementById("chartTooltip");
+      const chartEmptyHint = document.getElementById("chartEmptyHint");
+
+      const capStreamStatus = document.getElementById("capStreamStatus");
+      const capStreamDetail = document.getElementById("capStreamDetail");
+      const capCallStatus = document.getElementById("capCallStatus");
+      const capCallDetail = document.getElementById("capCallDetail");
+      const capGameStatus = document.getElementById("capGameStatus");
+      const capGameDetail = document.getElementById("capGameDetail");
+      const capUploadStatus = document.getElementById("capUploadStatus");
+      const capUploadDetail = document.getElementById("capUploadDetail");
+
+      const historyBody = document.getElementById("historyBody");
+      const copySummaryBtn = document.getElementById("copySummaryBtn");
+      const exportCsvBtn = document.getElementById("exportCsvBtn");
+      const exportJsonBtn = document.getElementById("exportJsonBtn");
+      const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+
+      const feedbackBanner = document.getElementById("feedbackBanner");
+      const feedbackText = document.getElementById("feedbackText");
+      const dismissBannerBtn = document.getElementById("dismissBannerBtn");
+
+      // -----------------------------------------------------------------------
+      // Formatting & Logarithmic Gauge Math
+      // -----------------------------------------------------------------------
+      function formatSpeed(mbps) {
+        if (mbps == null || !Number.isFinite(mbps)) return "—";
+        const val = unitMode === "mbs" ? mbps / 8 : mbps;
+        if (val >= 100) return val.toFixed(1);
+        if (val >= 10) return val.toFixed(2);
+        return val.toFixed(2);
+      }
+
+      function unitLabel() {
+        return unitMode === "mbs" ? "MB/s" : "Mbps";
+      }
+
+      function speedToGaugeFraction(mbps) {
+        if (!Number.isFinite(mbps) || mbps <= 0) return 0;
+        // Piecewise linear across the calibrated tick marks so needle matches labels cleanly
+        const ticks = GAUGE_SCALE_TICKS;
+        if (mbps >= ticks[ticks.length - 1]) return 1;
+        for (let i = 0; i < ticks.length - 1; i++) {
+          if (mbps >= ticks[i] && mbps <= ticks[i + 1]) {
+            const segFrac = (mbps - ticks[i]) / (ticks[i + 1] - ticks[i]);
+            return (i + segFrac) / (ticks.length - 1);
+          }
+        }
+        return 0;
+      }
+
+      function buildGaugeTicks() {
+        const cx = 160;
+        const cy = 160;
+        const innerR = 96;
+        const outerR = 104;
+        const labelR = 82;
+        let svg = "";
+
+        GAUGE_SCALE_TICKS.forEach((tickVal, idx) => {
+          const frac = idx / (GAUGE_SCALE_TICKS.length - 1);
+          const angleDeg = 150 + frac * 240;
+          const rad = (angleDeg * Math.PI) / 180;
+          const x1 = cx + innerR * Math.cos(rad);
+          const y1 = cy + innerR * Math.sin(rad);
+          const x2 = cx + outerR * Math.cos(rad);
+          const y2 = cy + outerR * Math.sin(rad);
+          const lx = cx + labelR * Math.cos(rad);
+          const ly = cy + labelR * Math.sin(rad);
+
+          svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="rgba(148,163,184,0.4)" stroke-width="1.5" stroke-linecap="round" />`;
+          svg += `<text class="gauge-tick-label" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}">${tickVal}</text>`;
+        });
+
+        gaugeTicks.innerHTML = svg;
+        gaugeProgressPath.style.strokeDasharray = `${GAUGE_ARC_LENGTH.toFixed(2)}`;
+        gaugeProgressPath.style.strokeDashoffset = `${GAUGE_ARC_LENGTH.toFixed(2)}`;
+      }
+
+      function setGaugeDisplay(mbps, colorHex = "#34d399", customValueText = null, customUnitText = null) {
+        const frac = Math.max(0, Math.min(1, speedToGaugeFraction(mbps)));
+        const offset = GAUGE_ARC_LENGTH * (1 - frac);
+        const needleDeg = -120 + frac * 240;
+
+        gaugeProgressPath.style.stroke = colorHex;
+        gaugeProgressPath.style.strokeDashoffset = `${offset.toFixed(2)}`;
+        gaugeNeedle.style.transform = `rotate(${needleDeg.toFixed(1)}deg)`;
+
+        gaugeValue.textContent = customValueText !== null ? customValueText : formatSpeed(mbps);
+        gaugeUnit.textContent = customUnitText !== null ? customUnitText : unitLabel();
+      }
+
+      function setPhase(text, toneClass = "", showLiveDot = false) {
+        phaseLabel.className = "phase-label" + (toneClass ? ` ${toneClass}` : "");
+        phaseLabelText.textContent = text;
+        liveDot.classList.toggle("visible", showLiveDot);
+      }
+
+      function showBanner(message, isError = false) {
+        feedbackText.textContent = message;
+        feedbackBanner.classList.toggle("is-error", isError);
+        feedbackBanner.classList.add("visible");
+      }
+
+      function hideBanner() {
+        feedbackBanner.classList.remove("visible");
+      }
+
+      function updateTransferredDisplay() {
+        const mb = totalBytesTransferred / (1024 * 1024);
+        valTransferred.textContent = `${mb.toFixed(1)} MB`;
+      }
+
+      function detectBrowserLinkInfo() {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (!navigator.onLine) {
+          metaLink.textContent = "Offline";
+          return;
+        }
+        if (conn) {
+          const parts = [];
+          if (conn.type && conn.type !== "unknown") parts.push(conn.type.toUpperCase());
+          if (conn.effectiveType) parts.push(conn.effectiveType.toUpperCase());
+          if (typeof conn.downlink === "number" && conn.downlink > 0) parts.push(`~${conn.downlink} Mbps est.`);
+          metaLink.textContent = parts.length ? parts.join(" · ") : "Online";
+        } else {
+          metaLink.textContent = "Online";
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Real-Time SVG Waveform Chart with Interactive Crosshair
+      // -----------------------------------------------------------------------
+      const CHART_W = 680;
+      const CHART_H = 230;
+      const PAD_L = 46;
+      const PAD_R = 16;
+      const PAD_T = 16;
+      const PAD_B = 28;
+      let lastChartMaxY = 100;
+      let lastChartMaxT = 6;
+
+      function niceMaxY(rawMax) {
+        const steps = [10, 25, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000];
+        for (const s of steps) {
+          if (rawMax <= s * 0.9) return s;
+        }
+        return Math.ceil(rawMax / 500) * 500;
+      }
+
+      function renderChart() {
+        const hasData = downSeries.length > 0 || upSeries.length > 0;
+        chartEmptyHint.style.display = hasData ? "none" : "flex";
+
+        const allPoints = [...downSeries, ...upSeries];
+        const maxVal = allPoints.reduce((acc, p) => Math.max(acc, p.mbps), 10);
+        const maxT = Math.max(
+          3,
+          downSeries.length ? downSeries[downSeries.length - 1].t : 0,
+          upSeries.length ? upSeries[upSeries.length - 1].t : 0
+        );
+
+        const maxY = niceMaxY(maxVal);
+        lastChartMaxY = maxY;
+        lastChartMaxT = maxT;
+
+        const plotW = CHART_W - PAD_L - PAD_R;
+        const plotH = CHART_H - PAD_T - PAD_B;
+
+        // Horizontal gridlines & Y-axis labels
+        let gridSvg = "";
+        const ticks = 4;
+        for (let i = 0; i <= ticks; i++) {
+          const yVal = (maxY / ticks) * i;
+          const y = PAD_T + plotH - (i / ticks) * plotH;
+          const displayVal = unitMode === "mbs" ? (yVal / 8).toFixed(yVal / 8 >= 10 ? 0 : 1) : String(Math.round(yVal));
+          gridSvg += `<line x1="${PAD_L}" y1="${y.toFixed(1)}" x2="${CHART_W - PAD_R}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.11)" stroke-width="1" />`;
+          gridSvg += `<text x="${PAD_L - 8}" y="${(y + 3).toFixed(1)}" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="10" text-anchor="end">${displayVal}</text>`;
+        }
+
+        // X-axis elapsed second labels
+        const xTicks = 5;
+        for (let i = 0; i <= xTicks; i++) {
+          const tVal = (maxT / xTicks) * i;
+          const x = PAD_L + (i / xTicks) * plotW;
+          gridSvg += `<text x="${x.toFixed(1)}" y="${CHART_H - 8}" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="10" text-anchor="middle">${tVal.toFixed(1)}s</text>`;
+        }
+        chartGrid.innerHTML = gridSvg;
+
+        const buildPaths = (series) => {
+          if (!series.length) return { line: "", area: "" };
+          const coords = series.map((pt) => {
+            const x = PAD_L + Math.min(1, pt.t / maxT) * plotW;
+            const y = PAD_T + plotH - Math.min(1, pt.mbps / maxY) * plotH;
+            return [x, y];
+          });
+          const line = coords
+            .map((c, i) => `${i === 0 ? "M" : "L"} ${c[0].toFixed(1)} ${c[1].toFixed(1)}`)
+            .join(" ");
+          const baseY = PAD_T + plotH;
+          const area = `${line} L ${coords[coords.length - 1][0].toFixed(1)} ${baseY.toFixed(1)} L ${coords[0][0].toFixed(1)} ${baseY.toFixed(1)} Z`;
+          return { line, area };
+        };
+
+        const downPaths = buildPaths(downSeries);
+        lineDown.setAttribute("d", downPaths.line);
+        areaDown.setAttribute("d", downPaths.area);
+
+        const upPaths = buildPaths(upSeries);
+        lineUp.setAttribute("d", upPaths.line);
+        areaUp.setAttribute("d", upPaths.area);
+      }
+
+      function findNearestSample(series, targetT) {
+        if (!series.length) return null;
+        let best = series[0];
+        let bestDiff = Math.abs(series[0].t - targetT);
+        for (let i = 1; i < series.length; i++) {
+          const diff = Math.abs(series[i].t - targetT);
+          if (diff < bestDiff) {
+            best = series[i];
+            bestDiff = diff;
+          }
+        }
+        return best;
+      }
+
+      chartWrap.addEventListener("mousemove", (event) => {
+        if (!downSeries.length && !upSeries.length) return;
+        const rect = chartWrap.getBoundingClientRect();
+        const relX = ((event.clientX - rect.left) / rect.width) * CHART_W;
+        const plotW = CHART_W - PAD_L - PAD_R;
+        const plotH = CHART_H - PAD_T - PAD_B;
+        const clampedX = Math.max(PAD_L, Math.min(CHART_W - PAD_R, relX));
+        const t = ((clampedX - PAD_L) / plotW) * lastChartMaxT;
+
+        chartCrosshair.setAttribute("x1", clampedX.toFixed(1));
+        chartCrosshair.setAttribute("x2", clampedX.toFixed(1));
+        chartCrosshair.setAttribute("visibility", "visible");
+
+        const parts = [`t=${t.toFixed(1)}s`];
+        const dPt = findNearestSample(downSeries, t);
+        if (dPt) {
+          const dx = PAD_L + Math.min(1, dPt.t / lastChartMaxT) * plotW;
+          const dy = PAD_T + plotH - Math.min(1, dPt.mbps / lastChartMaxY) * plotH;
+          crosshairDotDown.setAttribute("cx", dx.toFixed(1));
+          crosshairDotDown.setAttribute("cy", dy.toFixed(1));
+          crosshairDotDown.setAttribute("visibility", "visible");
+          parts.push(`Down ${formatSpeed(dPt.mbps)} ${unitLabel()}`);
+        } else {
+          crosshairDotDown.setAttribute("visibility", "hidden");
+        }
+
+        const uPt = findNearestSample(upSeries, t);
+        if (uPt) {
+          const ux = PAD_L + Math.min(1, uPt.t / lastChartMaxT) * plotW;
+          const uy = PAD_T + plotH - Math.min(1, uPt.mbps / lastChartMaxY) * plotH;
+          crosshairDotUp.setAttribute("cx", ux.toFixed(1));
+          crosshairDotUp.setAttribute("cy", uy.toFixed(1));
+          crosshairDotUp.setAttribute("visibility", "visible");
+          parts.push(`Up ${formatSpeed(uPt.mbps)} ${unitLabel()}`);
+        } else {
+          crosshairDotUp.setAttribute("visibility", "hidden");
+        }
+
+        chartTooltip.textContent = parts.join(" · ");
+        chartTooltip.classList.add("visible");
+      });
+
+      chartWrap.addEventListener("mouseleave", () => {
+        chartCrosshair.setAttribute("visibility", "hidden");
+        crosshairDotDown.setAttribute("visibility", "hidden");
+        crosshairDotUp.setAttribute("visibility", "hidden");
+        chartTooltip.classList.remove("visible");
+      });
+
+      // -----------------------------------------------------------------------
+      // Network Measurement Engine (Cloudflare Global Edge + Host Fallback)
+      // -----------------------------------------------------------------------
+      function createRandomPayload(sizeBytes) {
+        // Fill a 64 KB random seed buffer once and tile it to prevent proxy/TLS compression distortion
+        const seedSize = 65536;
+        const seed = new Uint8Array(seedSize);
+        if (window.crypto && crypto.getRandomValues) {
+          crypto.getRandomValues(seed);
+        } else {
+          for (let i = 0; i < seedSize; i++) seed[i] = (i * 131 + 17) & 255;
+        }
+        const out = new Uint8Array(sizeBytes);
+        for (let offset = 0; offset < sizeBytes; offset += seedSize) {
+          out.set(seed.subarray(0, Math.min(seedSize, sizeBytes - offset)), offset);
+        }
+        return out;
+      }
+
+      async function probeEndpointMode(signal) {
+        const tryCloudflare = async () => {
+          const ctrl = new AbortController();
+          const timeout = setTimeout(() => ctrl.abort(), 3000);
+          const onOuterAbort = () => ctrl.abort();
+          signal.addEventListener("abort", onOuterAbort, { once: true });
+          try {
+            const res = await fetch(`https://speed.cloudflare.com/__down?bytes=0&t=${Date.now()}`, {
+              cache: "no-store",
+              mode: "cors",
+              signal: ctrl.signal,
+            });
+            if (!res.ok) return null;
+            const colo = res.headers.get("cf-meta-colo") || "";
+            const city = res.headers.get("cf-meta-city") || "";
+            const country = res.headers.get("cf-meta-country") || "";
+            const ip = res.headers.get("cf-meta-ip") || "";
+            const locParts = [colo, [city, country].filter(Boolean).join(", ")].filter(Boolean);
+            return {
+              mode: "cloudflare",
+              label: locParts.length ? `Cloudflare (${locParts.join(" · ")})` : "Cloudflare Edge",
+              shortLabel: colo ? `Cloudflare ${colo}` : "Cloudflare Edge",
+              ip: ip || "Detected",
+            };
+          } catch {
+            return null;
+          } finally {
+            clearTimeout(timeout);
+            signal.removeEventListener("abort", onOuterAbort);
+          }
+        };
+
+        const tryHost = async () => {
+          if (window.location.protocol === "file:") return null;
+          const ctrl = new AbortController();
+          const timeout = setTimeout(() => ctrl.abort(), 2500);
+          const onOuterAbort = () => ctrl.abort();
+          signal.addEventListener("abort", onOuterAbort, { once: true });
+          try {
+            const res = await fetch(`./api/diagnostics/netprobe?kb=1&t=${Date.now()}`, {
+              cache: "no-store",
+              signal: ctrl.signal,
+            });
+            if (!res.ok) return null;
+            return {
+              mode: "host",
+              label: `MinorTools Host (${window.location.host})`,
+              shortLabel: "MinorTools Host",
+              ip: window.location.hostname || "localhost",
+            };
+          } catch {
+            return null;
+          } finally {
+            clearTimeout(timeout);
+            signal.removeEventListener("abort", onOuterAbort);
+          }
+        };
+
+        if (serverPref === "cloudflare") {
+          const cf = await tryCloudflare();
+          if (cf) return cf;
+          throw new Error("Could not reach Cloudflare Global Edge. Try switching Server to Auto or MinorTools Host.");
+        }
+        if (serverPref === "host") {
+          const host = await tryHost();
+          if (host) return host;
+          throw new Error("MinorTools host probe endpoint is unavailable. Switch Server to Cloudflare Edge.");
+        }
+
+        const cf = await tryCloudflare();
+        if (cf) return cf;
+        const host = await tryHost();
+        if (host) return host;
+        throw new Error("Unable to reach any measurement server. Check your internet connection and try again.");
+      }
+
+      async function singlePingProbe(targetMode, signal) {
+        const url =
+          targetMode === "cloudflare"
+            ? `https://speed.cloudflare.com/__down?bytes=0&seq=${Math.random()}`
+            : `./api/diagnostics/netprobe?kb=1&seq=${Math.random()}`;
+        const t0 = performance.now();
+        const res = await fetch(url, { cache: "no-store", signal });
+        await res.arrayBuffer();
+        const elapsed = performance.now() - t0;
+        return Math.max(0.5, elapsed);
+      }
+
+      function computeMedian(values) {
+        if (!values.length) return 0;
+        const sorted = [...values].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+      }
+
+      function computeJitter(samples) {
+        if (samples.length < 2) return 0;
+        let sumDiff = 0;
+        for (let i = 1; i < samples.length; i++) {
+          sumDiff += Math.abs(samples[i] - samples[i - 1]);
+        }
+        return sumDiff / (samples.length - 1);
+      }
+
+      async function runPingPhase(target, profile, signal) {
+        setPhase("Measuring idle latency & jitter...", "phase-ping", true);
+        stepPing.classList.add("active");
+
+        const samples = [];
+        // 1 warmup request (excluded from stats)
+        await singlePingProbe(target.mode, signal);
+
+        for (let i = 0; i < profile.pingCount; i++) {
+          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+          const rtt = await singlePingProbe(target.mode, signal);
+          samples.push(rtt);
+
+          const pct = Math.round(((i + 1) / profile.pingCount) * 100);
+          fillPing.style.width = `${pct}%`;
+          pctPing.textContent = `${pct}%`;
+
+          const curMedian = computeMedian(samples);
+          const curJitter = computeJitter(samples);
+          valPing.textContent = curMedian.toFixed(1);
+          valJitter.textContent = curJitter.toFixed(1);
+          setGaugeDisplay(0, "#f59e0b", curMedian.toFixed(1), "ms ping");
+        }
+
+        const median = computeMedian(samples);
+        const min = Math.min(...samples);
+        const max = Math.max(...samples);
+        const jitter = computeJitter(samples);
+
+        valPing.textContent = median.toFixed(1);
+        subPing.textContent = `Min ${min.toFixed(0)} · Max ${max.toFixed(0)} ms`;
+        valJitter.textContent = jitter.toFixed(1);
+        subJitter.textContent = jitter < 10 ? "Stability: Excellent" : jitter < 25 ? "Stability: Good" : "Stability: Variable";
+
+        stepPing.classList.remove("active");
+        stepPing.classList.add("done");
+        pctPing.textContent = `${median.toFixed(0)} ms`;
+
+        return { median, min, max, jitter };
+      }
+
+      async function runDownloadPhase(target, profile, signal) {
+        setPhase("Measuring download throughput...", "phase-down", true);
+        stepDownload.classList.add("active");
+
+        const phaseStart = performance.now();
+        const endDeadline = phaseStart + profile.downDurationMs;
+        let phaseBytes = 0;
+        let peakMbps = 0;
+        const windowSamples = []; // { t, bytes }
+        const loadedPings = [];
+
+        // Background loaded latency probe during download
+        const loadedPingLoop = (async () => {
+          while (!signal.aborted && performance.now() < endDeadline - 400) {
+            try {
+              await new Promise((r) => setTimeout(r, 900));
+              if (signal.aborted || performance.now() >= endDeadline - 200) break;
+              const rtt = await singlePingProbe(target.mode, signal);
+              loadedPings.push(rtt);
+              valLoadedDown.textContent = `${computeMedian(loadedPings).toFixed(0)} ms`;
+            } catch {
+              break;
+            }
+          }
+        })();
+
+        // Periodic UI sampler (every 140ms)
+        let lastTickBytes = 0;
+        let lastTickTime = phaseStart;
+        const sampler = setInterval(() => {
+          const now = performance.now();
+          const dtSec = Math.max(0.05, (now - lastTickTime) / 1000);
+          const deltaBytes = phaseBytes - lastTickBytes;
+          lastTickBytes = phaseBytes;
+          lastTickTime = now;
+
+          // Sliding 900ms window for smooth, accurate live gauge reading
+          windowSamples.push({ t: now, bytes: deltaBytes });
+          while (windowSamples.length > 1 && now - windowSamples[0].t > 900) {
+            windowSamples.shift();
+          }
+          const winBytes = windowSamples.reduce((s, item) => s + item.bytes, 0);
+          const winSpanSec = Math.max(0.15, (now - Math.max(phaseStart, now - 900)) / 1000);
+          const instMbps = (winBytes * 8) / (winSpanSec * 1_000_000);
+          const elapsedSec = (now - phaseStart) / 1000;
+
+          if (instMbps > peakMbps) peakMbps = instMbps;
+
+          if (elapsedSec > 0.1) {
+            downSeries.push({ t: elapsedSec, mbps: instMbps });
+            renderChart();
+          }
+
+          const pct = Math.min(99, Math.round(((now - phaseStart) / profile.downDurationMs) * 100));
+          fillDownload.style.width = `${pct}%`;
+          pctDownload.textContent = `${pct}%`;
+          setGaugeDisplay(instMbps, "#34d399");
+          valDown.textContent = formatSpeed(instMbps);
+          subDown.textContent = `Peak: ${formatSpeed(peakMbps)} ${unitLabel()}`;
+          updateTransferredDisplay();
+        }, 140);
+
+        const streamWorker = async (workerIdx) => {
+          let seq = 0;
+          // Ramp chunk size up so fast connections saturate cleanly without stalling slow ones
+          const cfSizes = [1 * 1024 * 1024, 4 * 1024 * 1024, profile.cfDownChunkBytes];
+          const hostSizes = [512, 2048, profile.hostDownKb];
+
+          while (!signal.aborted && performance.now() < endDeadline) {
+            const url =
+              target.mode === "cloudflare"
+                ? `https://speed.cloudflare.com/__down?bytes=${cfSizes[Math.min(seq, cfSizes.length - 1)]}&w=${workerIdx}&s=${seq}&t=${Date.now()}`
+                : `./api/diagnostics/netprobe?kb=${hostSizes[Math.min(seq, hostSizes.length - 1)]}&w=${workerIdx}&s=${seq}&t=${Date.now()}`;
+            seq++;
+
+            const res = await fetch(url, { cache: "no-store", signal });
+            if (!res.ok) throw new Error(`Download probe failed (${res.status})`);
+
+            if (res.body && res.body.getReader) {
+              const reader = res.body.getReader();
+              while (true) {
+                if (signal.aborted || performance.now() >= endDeadline) {
+                  reader.cancel().catch(() => {});
+                  break;
+                }
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (value) {
+                  phaseBytes += value.byteLength;
+                  totalBytesTransferred += value.byteLength;
+                }
+              }
+            } else {
+              const buf = await res.arrayBuffer();
+              phaseBytes += buf.byteLength;
+              totalBytesTransferred += buf.byteLength;
+            }
+          }
+        };
+
+        try {
+          const workers = [];
+          for (let w = 0; w < profile.downConcurrency; w++) {
+            workers.push(streamWorker(w));
+          }
+          await Promise.allSettled(workers);
+          await loadedPingLoop;
+        } finally {
+          clearInterval(sampler);
+        }
+
+        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+
+        // Compute sustained speed by trimming the first 15% TCP slow-start samples
+        let sustainedMbps = 0;
+        if (downSeries.length >= 4) {
+          const trimmed = downSeries.slice(Math.floor(downSeries.length * 0.15)).map((p) => p.mbps);
+          sustainedMbps = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
+        } else {
+          const totalSec = Math.max(0.2, (performance.now() - phaseStart) / 1000);
+          sustainedMbps = (phaseBytes * 8) / (totalSec * 1_000_000);
+        }
+        peakMbps = Math.max(peakMbps, sustainedMbps);
+
+        fillDownload.style.width = "100%";
+        pctDownload.textContent = `${formatSpeed(sustainedMbps)}`;
+        stepDownload.classList.remove("active");
+        stepDownload.classList.add("done");
+
+        valDown.textContent = formatSpeed(sustainedMbps);
+        subDown.textContent = `Peak: ${formatSpeed(peakMbps)} ${unitLabel()}`;
+        setGaugeDisplay(sustainedMbps, "#34d399");
+        updateTransferredDisplay();
+
+        const loadedDownPing = loadedPings.length ? computeMedian(loadedPings) : null;
+        if (loadedDownPing !== null) {
+          valLoadedDown.textContent = `${loadedDownPing.toFixed(0)} ms`;
+        }
+
+        return { sustainedMbps, peakMbps, loadedPingMs: loadedDownPing };
+      }
+
+      function uploadSingleChunkXhr(url, payload, signal, onDeltaBytes) {
+        return new Promise((resolve, reject) => {
+          if (signal.aborted) {
+            reject(new DOMException("Aborted", "AbortError"));
+            return;
+          }
+          const xhr = new XMLHttpRequest();
+          activeXhrs.add(xhr);
+          let lastLoaded = 0;
+
+          const onAbort = () => {
+            try { xhr.abort(); } catch {}
+          };
+          signal.addEventListener("abort", onAbort, { once: true });
+
+          xhr.open("POST", url, true);
+          // Plain content-type avoids extra CORS preflight latency on speed.cloudflare.com/__up
+          xhr.setRequestHeader("Content-Type", "text/plain");
+
+          xhr.upload.onprogress = (ev) => {
+            if (ev.loaded > lastLoaded) {
+              const delta = ev.loaded - lastLoaded;
+              lastLoaded = ev.loaded;
+              onDeltaBytes(delta);
+            }
+          };
+
+          xhr.onload = () => {
+            activeXhrs.delete(xhr);
+            signal.removeEventListener("abort", onAbort);
+            if (payload.byteLength > lastLoaded) {
+              onDeltaBytes(payload.byteLength - lastLoaded);
+            }
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+            } else {
+              reject(new Error(`Upload probe failed (${xhr.status})`));
+            }
+          };
+
+          xhr.onerror = () => {
+            activeXhrs.delete(xhr);
+            signal.removeEventListener("abort", onAbort);
+            reject(new Error("Upload connection error"));
+          };
+
+          xhr.onabort = () => {
+            activeXhrs.delete(xhr);
+            signal.removeEventListener("abort", onAbort);
+            reject(new DOMException("Aborted", "AbortError"));
+          };
+
+          xhr.send(payload);
+        });
+      }
+
+      async function runUploadPhase(target, profile, signal) {
+        setPhase("Measuring upload throughput...", "phase-up", true);
+        stepUpload.classList.add("active");
+
+        const phaseStart = performance.now();
+        const endDeadline = phaseStart + profile.upDurationMs;
+        let phaseBytes = 0;
+        let peakMbps = 0;
+        const windowSamples = [];
+        const loadedPings = [];
+
+        const smallPayload = createRandomPayload(256 * 1024);
+        const mediumPayload = createRandomPayload(
+          target.mode === "cloudflare" ? Math.min(1024 * 1024, profile.cfUpChunkBytes) : profile.hostUpKb * 1024
+        );
+        const largePayload = createRandomPayload(
+          target.mode === "cloudflare" ? profile.cfUpChunkBytes : profile.hostUpKb * 1024
+        );
+
+        const loadedPingLoop = (async () => {
+          while (!signal.aborted && performance.now() < endDeadline - 400) {
+            try {
+              await new Promise((r) => setTimeout(r, 950));
+              if (signal.aborted || performance.now() >= endDeadline - 200) break;
+              const rtt = await singlePingProbe(target.mode, signal);
+              loadedPings.push(rtt);
+              valLoadedUp.textContent = `${computeMedian(loadedPings).toFixed(0)} ms`;
+            } catch {
+              break;
+            }
+          }
+        })();
+
+        let lastTickBytes = 0;
+        const sampler = setInterval(() => {
+          const now = performance.now();
+          const deltaBytes = phaseBytes - lastTickBytes;
+          lastTickBytes = phaseBytes;
+
+          windowSamples.push({ t: now, bytes: deltaBytes });
+          while (windowSamples.length > 1 && now - windowSamples[0].t > 1000) {
+            windowSamples.shift();
+          }
+          const winBytes = windowSamples.reduce((s, item) => s + item.bytes, 0);
+          const winSpanSec = Math.max(0.18, (now - Math.max(phaseStart, now - 1000)) / 1000);
+          const instMbps = (winBytes * 8) / (winSpanSec * 1_000_000);
+          const elapsedSec = (now - phaseStart) / 1000;
+
+          if (instMbps > peakMbps) peakMbps = instMbps;
+
+          if (elapsedSec > 0.1) {
+            upSeries.push({ t: elapsedSec, mbps: instMbps });
+            renderChart();
+          }
+
+          const pct = Math.min(99, Math.round(((now - phaseStart) / profile.upDurationMs) * 100));
+          fillUpload.style.width = `${pct}%`;
+          pctUpload.textContent = `${pct}%`;
+          setGaugeDisplay(instMbps, "#38bdf8");
+          valUp.textContent = formatSpeed(instMbps);
+          subUp.textContent = `Peak: ${formatSpeed(peakMbps)} ${unitLabel()}`;
+          updateTransferredDisplay();
+        }, 150);
+
+        // Local abort controller so workers stop cleanly at deadline
+        const phaseCtrl = new AbortController();
+        const deadlineTimer = setTimeout(() => phaseCtrl.abort(), profile.upDurationMs);
+        const forwardAbort = () => phaseCtrl.abort();
+        signal.addEventListener("abort", forwardAbort, { once: true });
+
+        const uploadWorker = async (workerIdx) => {
+          let seq = 0;
+          const payloads = [smallPayload, mediumPayload, largePayload];
+          while (!phaseCtrl.signal.aborted && performance.now() < endDeadline) {
+            const payload = payloads[Math.min(seq, payloads.length - 1)];
+            seq++;
+            const url =
+              target.mode === "cloudflare"
+                ? `https://speed.cloudflare.com/__up?w=${workerIdx}&s=${seq}&t=${Date.now()}`
+                : `./api/diagnostics/netprobe?w=${workerIdx}&s=${seq}&t=${Date.now()}`;
+            try {
+              await uploadSingleChunkXhr(url, payload, phaseCtrl.signal, (delta) => {
+                phaseBytes += delta;
+                totalBytesTransferred += delta;
+              });
+            } catch (err) {
+              if (err && err.name === "AbortError") break;
+              throw err;
+            }
+          }
+        };
+
+        try {
+          const workers = [];
+          for (let w = 0; w < profile.upConcurrency; w++) {
+            workers.push(uploadWorker(w));
+          }
+          await Promise.allSettled(workers);
+          await loadedPingLoop;
+        } finally {
+          clearTimeout(deadlineTimer);
+          clearInterval(sampler);
+          signal.removeEventListener("abort", forwardAbort);
+        }
+
+        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+
+        let sustainedMbps = 0;
+        if (upSeries.length >= 4) {
+          const trimmed = upSeries.slice(Math.floor(upSeries.length * 0.15)).map((p) => p.mbps);
+          sustainedMbps = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
+        } else {
+          const totalSec = Math.max(0.2, (performance.now() - phaseStart) / 1000);
+          sustainedMbps = (phaseBytes * 8) / (totalSec * 1_000_000);
+        }
+        peakMbps = Math.max(peakMbps, sustainedMbps);
+
+        fillUpload.style.width = "100%";
+        pctUpload.textContent = `${formatSpeed(sustainedMbps)}`;
+        stepUpload.classList.remove("active");
+        stepUpload.classList.add("done");
+
+        valUp.textContent = formatSpeed(sustainedMbps);
+        subUp.textContent = `Peak: ${formatSpeed(peakMbps)} ${unitLabel()}`;
+        setGaugeDisplay(sustainedMbps, "#38bdf8");
+        updateTransferredDisplay();
+
+        const loadedUpPing = loadedPings.length ? computeMedian(loadedPings) : null;
+        if (loadedUpPing !== null) {
+          valLoadedUp.textContent = `${loadedUpPing.toFixed(0)} ms`;
+        }
+
+        return { sustainedMbps, peakMbps, loadedPingMs: loadedUpPing };
+      }
+
+      // -----------------------------------------------------------------------
+      // Quality Grading & Activity Readiness Matrix
+      // -----------------------------------------------------------------------
+      function evaluateConnection(res) {
+        const { downloadMbps: down, uploadMbps: up, pingMs: ping, jitterMs: jitter } = res;
+
+        // Overall Grade
+        let grade = "Good";
+        let gradeClass = "grade-good";
+        if (down >= 100 && up >= 20 && ping < 45 && jitter < 15) {
+          grade = "Excellent · Ready for 4K, gaming & multi-device use";
+          gradeClass = "grade-good";
+        } else if (down >= 35 && up >= 8 && ping < 80) {
+          grade = "Good · Reliable for streaming and video calls";
+          gradeClass = "grade-good";
+        } else if (down >= 10 && up >= 2) {
+          grade = "Fair · Fine for browsing and HD video";
+          gradeClass = "grade-fair";
+        } else {
+          grade = "Slow · Bandwidth or latency may cause buffering";
+          gradeClass = "grade-poor";
+        }
+
+        connectionGrade.textContent = grade;
+        connectionGrade.className = `verdict-text ${gradeClass}`;
+
+        // 4K Streaming
+        if (down >= 50) {
+          capStreamStatus.textContent = "✓ Excellent (Multiple 4K streams)";
+          capStreamStatus.className = "cap-status ok";
+          capStreamDetail.textContent = `${formatSpeed(down)} ${unitLabel()} easily supports multiple simultaneous 4K HDR streams.`;
+        } else if (down >= 25) {
+          capStreamStatus.textContent = "✓ Ready (Single 4K stream)";
+          capStreamStatus.className = "cap-status ok";
+          capStreamDetail.textContent = `Meets the 25 Mbps threshold for smooth 4K UHD playback.`;
+        } else if (down >= 8) {
+          capStreamStatus.textContent = "▲ 1080p HD Recommended";
+          capStreamStatus.className = "cap-status warn";
+          capStreamDetail.textContent = `Sufficient for 1080p HD, though 4K streams may buffer.`;
+        } else {
+          capStreamStatus.textContent = "✕ Limited (SD only)";
+          capStreamStatus.className = "cap-status low";
+          capStreamDetail.textContent = `Download speed is below 8 Mbps; expect lower video resolutions.`;
+        }
+
+        // Video Conferencing
+        if (down >= 15 && up >= 5 && ping < 75 && jitter < 20) {
+          capCallStatus.textContent = "✓ Smooth HD Calls";
+          capCallStatus.className = "cap-status ok";
+          capCallDetail.textContent = `Low jitter (${jitter.toFixed(1)} ms) and ample upload keep video meetings crisp.`;
+        } else if (down >= 5 && up >= 2 && ping < 140) {
+          capCallStatus.textContent = "▲ Standard Calls";
+          capCallStatus.className = "cap-status warn";
+          capCallDetail.textContent = `Works for standard calls; turning off HD camera may improve stability.`;
+        } else {
+          capCallStatus.textContent = "✕ Audio-Only Recommended";
+          capCallStatus.className = "cap-status low";
+          capCallDetail.textContent = `Limited upload or elevated latency may cause frozen video frames.`;
+        }
+
+        // Competitive Gaming
+        if (ping < 35 && jitter < 10 && down >= 15) {
+          capGameStatus.textContent = "✓ Competitive Ready";
+          capGameStatus.className = "cap-status ok";
+          capGameDetail.textContent = `Tight ${ping.toFixed(0)} ms ping with minimal ${jitter.toFixed(1)} ms jitter.`;
+        } else if (ping < 70 && jitter < 25) {
+          capGameStatus.textContent = "▲ Casual Play";
+          capGameStatus.className = "cap-status warn";
+          capGameDetail.textContent = `Playable for most titles, with moderate ${ping.toFixed(0)} ms round-trip delay.`;
+        } else {
+          capGameStatus.textContent = "✕ High Latency";
+          capGameStatus.className = "cap-status low";
+          capGameDetail.textContent = `Ping of ${ping.toFixed(0)} ms or jitter of ${jitter.toFixed(1)} ms may feel sluggish.`;
+        }
+
+        // Cloud Sync & Large Uploads
+        if (up >= 50) {
+          capUploadStatus.textContent = "✓ Fast (~" + Math.max(1, Math.round(8000 / up)) + "s per 1 GB)";
+          capUploadStatus.className = "cap-status ok";
+          capUploadDetail.textContent = `High upload throughput makes cloud backups and media sharing quick.`;
+        } else if (up >= 15) {
+          capUploadStatus.textContent = "✓ Steady (~" + Math.round(8000 / up) + "s per 1 GB)";
+          capUploadStatus.className = "cap-status ok";
+          capUploadDetail.textContent = `Solid upload bandwidth for daily documents, photos, and drive sync.`;
+        } else if (up >= 4) {
+          capUploadStatus.textContent = "▲ Moderate (~" + Math.round(8000 / (up * 60)) + "m per 1 GB)";
+          capUploadStatus.className = "cap-status warn";
+          capUploadDetail.textContent = `Fine for light uploads; multi-gigabyte backups will take patience.`;
+        } else {
+          capUploadStatus.textContent = "✕ Slow Uploads";
+          capUploadStatus.className = "cap-status low";
+          capUploadDetail.textContent = `Upload speed under 4 Mbps will bottleneck large file transfers.`;
+        }
+
+        return grade.split(" · ")[0];
+      }
+
+      // -----------------------------------------------------------------------
+      // Local History Persistence & Exports
+      // -----------------------------------------------------------------------
+      function loadHistory() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveHistory() {
+        try {
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, MAX_HISTORY)));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderHistory() {
+        const hasItems = history.length > 0;
+        copySummaryBtn.disabled = !hasItems;
+        exportCsvBtn.disabled = !hasItems;
+        exportJsonBtn.disabled = !hasItems;
+        clearHistoryBtn.disabled = !hasItems;
+
+        if (!hasItems) {
+          historyBody.innerHTML =
+            '<tr><td colspan="7" class="history-empty">No measurements recorded yet. Run your first speed test above.</td></tr>';
+          return;
+        }
+
+        const u = unitLabel();
+        historyBody.innerHTML = history
+          .map((item) => {
+            const dt = new Date(item.timestamp);
+            const dateStr = Number.isNaN(dt.getTime())
+              ? item.timestamp
+              : dt.toLocaleString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+            return `
+              <tr>
+                <td>${escapeHtml(dateStr)}</td>
+                <td>${escapeHtml(item.server)}</td>
+                <td class="num">${formatSpeed(item.downloadMbps)} ${u}</td>
+                <td class="num">${formatSpeed(item.uploadMbps)} ${u}</td>
+                <td class="num">${item.pingMs.toFixed(1)} ms</td>
+                <td class="num">${item.jitterMs.toFixed(1)} ms</td>
+                <td>${escapeHtml(item.grade)}</td>
+              </tr>
+            `;
+          })
+          .join("");
+      }
+
+      function triggerDownload(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // -----------------------------------------------------------------------
+      // Orchestration: Start, Stop, Reset & Unit Re-rendering
+      // -----------------------------------------------------------------------
+      function setRunningButtons(running) {
+        isRunning = running;
+        headerRunBtn.textContent = running ? "Stop Test" : "Start Test";
+        headerRunBtn.classList.toggle("is-stop", running);
+        mainRunBtn.textContent = running ? "Stop Speed Test" : "Start Speed Test";
+        mainRunBtn.classList.toggle("is-stop", running);
+        endpointSelect.disabled = running;
+      }
+
+      function resetTelemetryUI() {
+        downSeries = [];
+        upSeries = [];
+        totalBytesTransferred = 0;
+        latestResult = null;
+
+        [stepPing, stepDownload, stepUpload].forEach((el) => el.classList.remove("active", "done"));
+        fillPing.style.width = "0%";
+        fillDownload.style.width = "0%";
+        fillUpload.style.width = "0%";
+        pctPing.textContent = "—";
+        pctDownload.textContent = "—";
+        pctUpload.textContent = "—";
+
+        valDown.textContent = "—";
+        subDown.textContent = "Peak: —";
+        valUp.textContent = "—";
+        subUp.textContent = "Peak: —";
+        valPing.textContent = "—";
+        subPing.textContent = "Min / Max: —";
+        valJitter.textContent = "—";
+        subJitter.textContent = "Stability: —";
+        valLoadedDown.textContent = "—";
+        valLoadedUp.textContent = "—";
+        valTransferred.textContent = "0.0 MB";
+        elapsedTimer.textContent = "0.0 s";
+
+        connectionGrade.textContent = "Run test for quality assessment";
+        connectionGrade.className = "verdict-text";
+
+        [capStreamStatus, capCallStatus, capGameStatus, capUploadStatus].forEach((el) => {
+          el.textContent = "Pending test";
+          el.className = "cap-status";
+        });
+        capStreamDetail.textContent = "Requires at least 25 Mbps sustained download bandwidth.";
+        capCallDetail.textContent = "Needs 10+ Mbps down, 5+ Mbps up, and steady low jitter.";
+        capGameDetail.textContent = "Relies primarily on ping under 45 ms and jitter under 15 ms.";
+        capUploadDetail.textContent = "Measures how quickly backups and video files leave your device.";
+
+        setGaugeDisplay(0, "#34d399", "0.00", unitLabel());
+        setPhase("Ready to measure", "", false);
+        renderChart();
+      }
+
+      function stopActiveTest() {
+        if (activeAbortController) {
+          activeAbortController.abort();
+          activeAbortController = null;
+        }
+        activeXhrs.forEach((xhr) => {
+          try { xhr.abort(); } catch {}
+        });
+        activeXhrs.clear();
+        if (elapsedInterval) {
+          clearInterval(elapsedInterval);
+          elapsedInterval = null;
+        }
+        setRunningButtons(false);
+        setPhase("Test stopped", "", false);
+      }
+
+      async function startSpeedTest() {
+        if (isRunning) {
+          stopActiveTest();
+          return;
+        }
+
+        hideBanner();
+        resetTelemetryUI();
+        setRunningButtons(true);
+
+        const controller = new AbortController();
+        activeAbortController = controller;
+        const profile = PROFILES[profileMode] || PROFILES.standard;
+
+        testStartTs = performance.now();
+        elapsedInterval = setInterval(() => {
+          const secs = (performance.now() - testStartTs) / 1000;
+          elapsedTimer.textContent = `${secs.toFixed(1)} s`;
+        }, 100);
+
+        try {
+          setPhase("Connecting to measurement server...", "", true);
+          const target = await probeEndpointMode(controller.signal);
+          metaServer.textContent = target.label;
+          metaIp.textContent = target.ip;
+
+          const pingStats = await runPingPhase(target, profile, controller.signal);
+          const downStats = await runDownloadPhase(target, profile, controller.signal);
+          const upStats = await runUploadPhase(target, profile, controller.signal);
+
+          const result = {
+            timestamp: new Date().toISOString(),
+            server: target.shortLabel,
+            serverFull: target.label,
+            ip: target.ip,
+            profile: profileMode,
+            downloadMbps: Number(downStats.sustainedMbps.toFixed(2)),
+            downloadPeakMbps: Number(downStats.peakMbps.toFixed(2)),
+            uploadMbps: Number(upStats.sustainedMbps.toFixed(2)),
+            uploadPeakMbps: Number(upStats.peakMbps.toFixed(2)),
+            pingMs: Number(pingStats.median.toFixed(1)),
+            pingMinMs: Number(pingStats.min.toFixed(1)),
+            pingMaxMs: Number(pingStats.max.toFixed(1)),
+            jitterMs: Number(pingStats.jitter.toFixed(1)),
+            loadedDownPingMs: downStats.loadedPingMs != null ? Number(downStats.loadedPingMs.toFixed(1)) : null,
+            loadedUpPingMs: upStats.loadedPingMs != null ? Number(upStats.loadedPingMs.toFixed(1)) : null,
+            transferredMb: Number((totalBytesTransferred / (1024 * 1024)).toFixed(2)),
+          };
+
+          result.grade = evaluateConnection(result);
+          latestResult = result;
+
+          history.unshift(result);
+          if (history.length > MAX_HISTORY) history.length = MAX_HISTORY;
+          saveHistory();
+          renderHistory();
+
+          // Return gauge to primary Download summary on completion
+          setGaugeDisplay(result.downloadMbps, "#34d399");
+          setPhase("Measurement complete", "phase-down", false);
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            setPhase("Test stopped", "", false);
+          } else {
+            setPhase("Measurement failed", "phase-error", false);
+            showBanner(err?.message || "An error occurred while running the speed test.", true);
+          }
+        } finally {
+          if (elapsedInterval) {
+            clearInterval(elapsedInterval);
+            elapsedInterval = null;
+          }
+          activeAbortController = null;
+          setRunningButtons(false);
+        }
+      }
+
+      function applyUnitChange(newUnit) {
+        unitMode = newUnit === "mbs" ? "mbs" : "mbps";
+        document.querySelectorAll("[data-unit]").forEach((btn) => {
+          const active = btn.dataset.unit === unitMode;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+        document.querySelectorAll(".unit-speed").forEach((el) => {
+          el.textContent = unitLabel();
+        });
+        if (latestResult) {
+          valDown.textContent = formatSpeed(latestResult.downloadMbps);
+          subDown.textContent = `Peak: ${formatSpeed(latestResult.downloadPeakMbps)} ${unitLabel()}`;
+          valUp.textContent = formatSpeed(latestResult.uploadMbps);
+          subUp.textContent = `Peak: ${formatSpeed(latestResult.uploadPeakMbps)} ${unitLabel()}`;
+          setGaugeDisplay(latestResult.downloadMbps, "#34d399");
+          evaluateConnection(latestResult);
+        } else if (!isRunning) {
+          gaugeUnit.textContent = unitLabel();
+        }
+        renderChart();
+        renderHistory();
+      }
+
+      // -----------------------------------------------------------------------
+      // Event Listeners
+      // -----------------------------------------------------------------------
+      headerRunBtn.addEventListener("click", startSpeedTest);
+      mainRunBtn.addEventListener("click", startSpeedTest);
+      resetBtn.addEventListener("click", () => {
+        if (isRunning) stopActiveTest();
+        hideBanner();
+        resetTelemetryUI();
+      });
+
+      document.querySelectorAll("[data-unit]").forEach((btn) => {
+        btn.addEventListener("click", () => applyUnitChange(btn.dataset.unit));
+      });
+
+      document.querySelectorAll("[data-profile]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (isRunning) return;
+          profileMode = btn.dataset.profile;
+          document.querySelectorAll("[data-profile]").forEach((b) => {
+            const active = b.dataset.profile === profileMode;
+            b.classList.toggle("active", active);
+            b.setAttribute("aria-pressed", String(active));
+          });
+        });
+      });
+
+      endpointSelect.addEventListener("change", () => {
+        serverPref = endpointSelect.value;
+        metaServer.textContent =
+          serverPref === "auto"
+            ? "Auto"
+            : serverPref === "cloudflare"
+            ? "Cloudflare Edge"
+            : "MinorTools Host";
+      });
+
+      dismissBannerBtn.addEventListener("click", hideBanner);
+
+      copySummaryBtn.addEventListener("click", async () => {
+        const item = latestResult || history[0];
+        if (!item) return;
+        const u = unitLabel();
+        const text =
+          `Internet Speed Test (${new Date(item.timestamp).toLocaleString()})\n` +
+          `Server: ${item.serverFull || item.server}\n` +
+          `Download: ${formatSpeed(item.downloadMbps)} ${u} (Peak ${formatSpeed(item.downloadPeakMbps)} ${u})\n` +
+          `Upload: ${formatSpeed(item.uploadMbps)} ${u} (Peak ${formatSpeed(item.uploadPeakMbps)} ${u})\n` +
+          `Ping: ${item.pingMs} ms · Jitter: ${item.jitterMs} ms\n` +
+          `Quality: ${item.grade}`;
+        try {
+          await navigator.clipboard.writeText(text);
+          showBanner("Latest speed test summary copied to clipboard.");
+        } catch {
+          showBanner("Clipboard access was blocked by the browser.", true);
+        }
+      });
+
+      exportCsvBtn.addEventListener("click", () => {
+        if (!history.length) return;
+        const header = "timestamp,server,download_mbps,upload_mbps,ping_ms,jitter_ms,loaded_down_ping_ms,loaded_up_ping_ms,grade";
+        const rows = history.map((r) =>
+          [
+            r.timestamp,
+            `"${String(r.server || "").replace(/"/g, '""')}"`,
+            r.downloadMbps,
+            r.uploadMbps,
+            r.pingMs,
+            r.jitterMs,
+            r.loadedDownPingMs ?? "",
+            r.loadedUpPingMs ?? "",
+            `"${String(r.grade || "").replace(/"/g, '""')}"`,
+          ].join(",")
+        );
+        triggerDownload("internet-speed-test-history.csv", [header, ...rows].join("\n"), "text/csv;charset=utf-8");
+      });
+
+      exportJsonBtn.addEventListener("click", () => {
+        if (!history.length) return;
+        triggerDownload(
+          "internet-speed-test-history.json",
+          JSON.stringify(history, null, 2),
+          "application/json;charset=utf-8"
+        );
+      });
+
+      clearHistoryBtn.addEventListener("click", () => {
+        history = [];
+        saveHistory();
+        renderHistory();
+        showBanner("Local measurement history cleared.");
+      });
+
+      window.addEventListener("online", detectBrowserLinkInfo);
+      window.addEventListener("offline", detectBrowserLinkInfo);
+
+      // -----------------------------------------------------------------------
+      // Initialization
+      // -----------------------------------------------------------------------
+      buildGaugeTicks();
+      detectBrowserLinkInfo();
+      renderChart();
+      renderHistory();
+    })();
+  </script>
+</body>
+</html>

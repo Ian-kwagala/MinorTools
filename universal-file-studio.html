@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal File Studio — Edit &amp; Convert Any File</title>
+  <meta
+    name="description"
+    content="Open, edit, and convert virtually any file right in your browser: Word &amp; text documents, Excel &amp; CSV spreadsheets, images, ZIP archives, code &amp; JSON/XML data, audio/video media, and raw binary hex."
+  />
+  <meta name="tool-name" content="Universal File Studio" />
+  <meta name="tool-category" content="Utilities" />
+  <meta name="tool-runtime" content="Browser" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230b1120'/%3E%3Crect x='12' y='12' width='17' height='17' rx='4' fill='none' stroke='%2334d399' stroke-width='3.5'/%3E%3Crect x='35' y='12' width='17' height='17' rx='4' fill='none' stroke='%2338bdf8' stroke-width='3.5'/%3E%3Crect x='12' y='35' width='17' height='17' rx='4' fill='none' stroke='%23f59e0b' stroke-width='3.5'/%3E%3Crect x='35' y='35' width='17' height='17' rx='4' fill='none' stroke='%23f8fafc' stroke-width='3.5'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-side: #0e131d;
+      --surface: #121826;
+      --surface-2: #172033;
+      --hover: #1d2940;
+      --line: rgba(148, 163, 184, 0.14);
+      --line-hi: rgba(148, 163, 184, 0.28);
+      --ink: #f1f5f9;
+      --ink-2: #94a3b8;
+      --muted: #64748b;
+      --accent: #34d399;
+      --accent-ink: #042117;
+      --sky: #38bdf8;
+      --amber: #f59e0b;
+      --red: #f87171;
+      --r-sm: 6px;
+      --r-md: 10px;
+      --r-lg: 14px;
+      --sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { color-scheme: dark; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+    }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .hidden { display: none !important; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 14, 20, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 0.98rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand:hover { color: var(--accent); }
+    .topnav { display: flex; align-items: center; gap: 22px; }
+    .topnav button {
+      background: none;
+      border: none;
+      border-bottom: 1px solid transparent;
+      color: var(--ink-2);
+      font: 500 0.86rem var(--sans);
+      padding: 4px 0;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .topnav button:hover, .topnav button.active {
+      color: var(--ink);
+      border-bottom-color: var(--accent);
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 40px;
+      padding: 8px 16px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      color: var(--ink);
+      font: 600 0.84rem var(--sans);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+    .btn:hover:not(:disabled) { background: var(--hover); border-color: var(--line-hi); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: transparent;
+      font-weight: 700;
+    }
+    .btn-primary:hover:not(:disabled) { background: #2cc48c; border-color: transparent; }
+    .btn-sm { min-height: 32px; padding: 5px 11px; font-size: 0.78rem; }
+    .btn-danger { color: var(--red); border-color: rgba(248, 113, 113, 0.32); }
+
+    .input, .select, .textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      padding: 8px 12px;
+      min-height: 38px;
+      font: 400 0.86rem var(--sans);
+    }
+    .textarea {
+      min-height: 320px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      line-height: 1.55;
+      resize: vertical;
+    }
+    .range { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+    /* Shell */
+    .shell {
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+    }
+    .sidebar {
+      background: var(--bg-side);
+      border-right: 1px solid var(--line);
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink-2);
+      text-decoration: none;
+      font-size: 0.82rem;
+      padding: 6px 10px;
+      border-radius: var(--r-sm);
+    }
+    .back-link:hover { color: var(--ink); background: var(--surface); }
+    .side-group { display: flex; flex-direction: column; gap: 3px; }
+    .side-title { font-size: 0.74rem; font-weight: 600; color: var(--muted); padding: 4px 10px; }
+    .mode-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 11px;
+      min-height: 40px;
+      border-radius: var(--r-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-2);
+      font: 500 0.85rem var(--sans);
+      cursor: pointer;
+      white-space: nowrap;
+      text-align: left;
+    }
+    .mode-btn:hover { background: var(--surface); color: var(--ink); }
+    .mode-btn.active { background: var(--surface-2); border-color: var(--line-hi); color: var(--ink); font-weight: 600; }
+    .mode-tag { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+    .mode-btn.active .mode-tag { color: var(--accent); }
+
+    .main {
+      padding: 26px 32px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      min-width: 0;
+    }
+
+    /* Universal Drop Bar & File Ribbon */
+    .file-ribbon {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 14px 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+    }
+    .file-name { font-size: 0.96rem; font-weight: 700; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-meta { font-size: 0.8rem; color: var(--ink-2); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .dropzone {
+      border: 1.5px dashed var(--line-hi);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(52, 211, 153, 0.04); }
+    .dropzone h1 { font-size: clamp(1.45rem, 2.5vw, 1.95rem); font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; }
+    .dropzone p { max-width: 560px; font-size: 0.9rem; color: var(--ink-2); }
+
+    /* iLovePDF-style Tool Hub Grid */
+    .hub-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 14px;
+    }
+    .hub-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 18px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      color: var(--ink);
+      font-family: var(--sans);
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+    .hub-card:hover { border-color: var(--line-hi); background: var(--surface-2); }
+    .hub-card-kicker { font-family: var(--mono); font-size: 0.74rem; color: var(--accent); }
+    .hub-card-title { font-size: 0.96rem; font-weight: 700; }
+    .hub-card-desc { font-size: 0.82rem; color: var(--ink-2); line-height: 1.45; }
+
+    /* Panels */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    .panel-title { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; }
+    .panel-sub { font-size: 0.84rem; color: var(--ink-2); }
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: var(--r-md);
+      background: var(--surface-2);
+      border: 1px solid var(--line-hi);
+      font-size: 0.86rem;
+    }
+    .banner.show { display: flex; }
+    .banner.ok { border-color: rgba(52, 211, 153, 0.45); }
+    .banner.err { border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
+
+    /* Document Rich Editor */
+    .rich-editor {
+      min-height: 360px;
+      max-height: 540px;
+      overflow-y: auto;
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: var(--r-sm);
+      padding: 28px 34px;
+      font-size: 0.96rem;
+      line-height: 1.65;
+      outline: none;
+    }
+    .rich-editor h1, .rich-editor h2, .rich-editor h3 { margin: 12px 0 6px; color: #0f172a; }
+    .rich-editor p { margin-bottom: 10px; }
+    .rich-editor ul, .rich-editor ol { margin: 8px 0 10px 24px; }
+
+    /* Spreadsheet Grid */
+    .sheet-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .sheet-wrap {
+      overflow: auto;
+      max-height: 440px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--bg);
+    }
+    .sheet-table { width: 100%; border-collapse: collapse; font: 400 0.82rem var(--mono); }
+    .sheet-table th {
+      background: var(--surface-2);
+      color: var(--ink-2);
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+      position: sticky;
+      top: 0;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .sheet-table td {
+      border-bottom: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+      padding: 0;
+      min-width: 110px;
+    }
+    .sheet-table td input {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      padding: 7px 10px;
+      font: 400 0.82rem var(--mono);
+      outline: none;
+    }
+    .sheet-table td input:focus { background: rgba(52, 211, 153, 0.1); }
+
+    /* Image Studio */
+    .split-2 {
+      display: grid;
+      grid-template-columns: minmax(270px, 330px) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 0.8rem; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; }
+    .row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .canvas-box {
+      background: #070a0f;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 16px;
+      min-height: 320px;
+      max-height: 520px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+    }
+    .canvas-box canvas { max-width: 100%; max-height: 470px; height: auto; }
+
+    /* Archive List & Hex Grid */
+    .list-box { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+    .list-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--line);
+      font-size: 0.84rem;
+    }
+    .list-row:last-child { border-bottom: none; }
+
+    .hex-grid {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      padding: 14px;
+      font: 400 0.78rem var(--mono);
+      overflow-x: auto;
+      max-height: 420px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .hex-line { display: grid; grid-template-columns: 78px 1fr 150px; gap: 16px; align-items: center; }
+    .hex-offset { color: var(--muted); }
+    .hex-bytes { display: flex; gap: 6px; flex-wrap: nowrap; }
+    .hex-byte {
+      width: 24px;
+      text-align: center;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      color: var(--ink);
+      font: 400 0.78rem var(--mono);
+      padding: 1px 0;
+    }
+    .hex-byte:focus { border-color: var(--accent); background: rgba(52, 211, 153, 0.14); outline: none; }
+    .hex-byte.edited { color: var(--accent); font-weight: 700; }
+    .hex-ascii { color: var(--sky); letter-spacing: 0.06em; white-space: pre; }
+
+    .media-stage video, .media-stage audio { width: 100%; max-height: 380px; border-radius: var(--r-sm); background: #000; }
+
+    @media (max-width: 980px) {
+      .split-2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 820px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--line); padding: 12px 16px; }
+      .side-group { flex-direction: row; overflow-x: auto; }
+      .side-title { display: none; }
+      .mode-btn { width: auto; flex-shrink: 0; }
+      .topnav { display: none; }
+      .main { padding: 18px 16px 48px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="index.html" class="brand">
+        <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="15" fill="#151c2b" stroke="rgba(148,163,184,0.25)" stroke-width="3" />
+          <rect x="12" y="12" width="17" height="17" rx="4" fill="none" stroke="#34d399" stroke-width="3.5" />
+          <rect x="35" y="12" width="17" height="17" rx="4" fill="none" stroke="#38bdf8" stroke-width="3.5" />
+          <rect x="12" y="35" width="17" height="17" rx="4" fill="none" stroke="#f59e0b" stroke-width="3.5" />
+          <rect x="35" y="35" width="17" height="17" rx="4" fill="none" stroke="#f8fafc" stroke-width="3.5" />
+        </svg>
+        <span>Universal File Studio</span>
+      </a>
+      <nav class="topnav" aria-label="Editor workspaces">
+        <button type="button" data-mode="hub" class="active">All Tools</button>
+        <button type="button" data-mode="doc">Documents</button>
+        <button type="button" data-mode="sheet">Spreadsheets</button>
+        <button type="button" data-mode="image">Images</button>
+        <button type="button" data-mode="archive">Archives</button>
+      </nav>
+      <button type="button" class="btn btn-primary" id="topOpenBtn">Open Any File</button>
+    </div>
+  </header>
+
+  <input type="file" id="anyFileInput" class="hidden" />
+  <input type="file" id="zipAddInput" multiple class="hidden" />
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="File editors">
+      <a href="index.html" class="back-link">← All MinorTools</a>
+
+      <div class="side-group">
+        <div class="side-title">Workspaces</div>
+        <button type="button" class="mode-btn active" data-mode="hub"><span>All File Tools</span><span class="mode-tag">auto</span></button>
+        <button type="button" class="mode-btn" data-mode="doc"><span>Document Editor</span><span class="mode-tag">docx/md</span></button>
+        <button type="button" class="mode-btn" data-mode="sheet"><span>Spreadsheet Editor</span><span class="mode-tag">xlsx/csv</span></button>
+        <button type="button" class="mode-btn" data-mode="image"><span>Image Studio</span><span class="mode-tag">png/webp</span></button>
+        <button type="button" class="mode-btn" data-mode="code"><span>Code &amp; Data</span><span class="mode-tag">json/xml</span></button>
+        <button type="button" class="mode-btn" data-mode="archive"><span>Archive Manager</span><span class="mode-tag">.zip</span></button>
+        <button type="button" class="mode-btn" data-mode="media"><span>Audio &amp; Video</span><span class="mode-tag">trim/snap</span></button>
+        <button type="button" class="mode-btn" data-mode="hex"><span>Binary &amp; Hex</span><span class="mode-tag">any file</span></button>
+      </div>
+
+      <div class="side-group">
+        <div class="side-title">Dedicated PDF Suite</div>
+        <a href="pdf-toolkit.html" class="mode-btn" style="text-decoration: none;"><span>Open PDF Toolkit</span><span class="mode-tag">13 tools</span></a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Loaded File Context Ribbon -->
+      <div class="file-ribbon hidden" id="fileRibbon">
+        <div>
+          <div class="file-name" id="curFileName">untitled</div>
+          <div class="file-meta">
+            <span class="mono" id="curFileSize">0 B</span>
+            <span aria-hidden="true">·</span>
+            <span class="mono" id="curFileType">Unknown</span>
+            <span aria-hidden="true">·</span>
+            <span class="mono" id="curFileHash">SHA-256: —</span>
+          </div>
+        </div>
+        <div class="toolbar">
+          <a href="pdf-toolkit.html" id="pdfHandoffLink" class="btn btn-sm hidden">Open in PDF Toolkit</a>
+          <button type="button" class="btn btn-sm" id="changeFileBtn">Open Another File</button>
+          <button type="button" class="btn btn-sm btn-danger" id="closeFileBtn">Close</button>
+        </div>
+      </div>
+
+      <!-- Status Banner -->
+      <div class="banner" id="banner" role="status" aria-live="polite">
+        <span id="bannerMsg"></span>
+        <button type="button" class="btn btn-sm" id="bannerClose">Dismiss</button>
+      </div>
+
+      <!-- 0. ALL TOOLS HUB + UNIVERSAL DROPZONE -->
+      <section id="view-hub" style="display: flex; flex-direction: column; gap: 20px;">
+        <div class="dropzone" id="universalDrop" tabindex="0" role="button" aria-label="Drop any file to edit or convert">
+          <h1>Drop any file to edit, inspect, or convert</h1>
+          <p>
+            Automatically opens Word, Markdown, Excel, CSV, PNG/JPG/WebP/SVG images, JSON/XML/code, ZIP archives, audio/video, or raw binary hex — processed 100% locally in your browser.
+          </p>
+          <div class="toolbar" style="margin-top: 6px; justify-content: center;">
+            <button type="button" class="btn btn-primary" id="hubUploadBtn">Choose Any File</button>
+            <button type="button" class="btn" id="newBlankDocBtn">New Blank Document</button>
+            <button type="button" class="btn" id="newBlankSheetBtn">New Blank Spreadsheet</button>
+          </div>
+        </div>
+
+        <div class="hub-grid">
+          <button type="button" class="hub-card" data-mode="doc">
+            <span class="hub-card-kicker">.docx · .md · .html · .txt</span>
+            <span class="hub-card-title">Rich Document Editor</span>
+            <span class="hub-card-desc">Open Word or text files, format headings and lists visually, and export to DOCX, PDF, Markdown, or HTML.</span>
+          </button>
+          <button type="button" class="hub-card" data-mode="sheet">
+            <span class="hub-card-kicker">.xlsx · .xls · .csv · .tsv</span>
+            <span class="hub-card-title">Spreadsheet Editor</span>
+            <span class="hub-card-desc">Edit cells across multiple sheets, add rows or columns, and convert between Excel, CSV, JSON, and HTML tables.</span>
+          </button>
+          <button type="button" class="hub-card" data-mode="image">
+            <span class="hub-card-kicker">.png · .jpg · .webp · .svg</span>
+            <span class="hub-card-title">Image Studio &amp; Converter</span>
+            <span class="hub-card-desc">Resize, crop, rotate, flip, adjust lighting, stamp watermarks, and convert to PNG, JPEG, WebP, ICO, or PDF.</span>
+          </button>
+          <button type="button" class="hub-card" data-mode="code">
+            <span class="hub-card-kicker">.json · .xml · .js · .py · .css</span>
+            <span class="hub-card-title">Code &amp; Data Transformer</span>
+            <span class="hub-card-desc">Prettify or minify JSON/XML, find and replace, convert JSON to CSV or Base64, and save with any extension.</span>
+          </button>
+          <button type="button" class="hub-card" data-mode="archive">
+            <span class="hub-card-kicker">.zip · .docx · .xlsx · .jar</span>
+            <span class="hub-card-title">Archive Inspector &amp; Builder</span>
+            <span class="hub-card-desc">Open ZIP archives, view or extract entries, add or delete files inside, or bundle multiple files into a new ZIP.</span>
+          </button>
+          <button type="button" class="hub-card" data-mode="media">
+            <span class="hub-card-kicker">.mp3 · .wav · .mp4 · .webm</span>
+            <span class="hub-card-title">Audio Trimmer &amp; Video Snapshot</span>
+            <span class="hub-card-desc">Preview audio and video, capture full-resolution video frames as PNG/JPG, or trim audio clips and export WAV.</span>
+          </button>
+          <button type="button" class="hub-card" data-mode="hex">
+            <span class="hub-card-kicker">ANY BINARY OR UNKNOWN FILE</span>
+            <span class="hub-card-title">Universal Hex &amp; Checksum Tool</span>
+            <span class="hub-card-desc">Inspect magic bytes, compute SHA-256 digests, patch raw bytes directly in hex, or export Base64 from any file.</span>
+          </button>
+          <a href="pdf-toolkit.html" class="hub-card" style="text-decoration: none;">
+            <span class="hub-card-kicker">.pdf · 13 TOOLS</span>
+            <span class="hub-card-title">Full PDF Toolkit</span>
+            <span class="hub-card-desc">Convert PDF to Word, PPT, or Excel, compress size, draw signatures, watermark, merge, split, and rotate pages.</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- 1. DOCUMENT EDITOR -->
+      <section class="panel hidden" id="view-doc">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Rich Document Editor</h2>
+            <p class="panel-sub">Edit imported .docx, .html, .md, or .txt content and export in any document format.</p>
+          </div>
+          <div class="toolbar">
+            <span class="mono" style="font-size: 0.78rem; color: var(--muted);" id="docWordCount">0 words</span>
+            <button type="button" class="btn btn-sm" id="expDocHtml">Export .html</button>
+            <button type="button" class="btn btn-sm" id="expDocMd">Export .md</button>
+            <button type="button" class="btn btn-sm" id="expDocTxt">Export .txt</button>
+            <button type="button" class="btn btn-sm" id="expDocPdf">Export .pdf</button>
+            <button type="button" class="btn btn-sm btn-primary" id="expDocDocx">Export .docx</button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn btn-sm" data-cmd="bold"><strong>B</strong></button>
+          <button type="button" class="btn btn-sm" data-cmd="italic"><em>I</em></button>
+          <button type="button" class="btn btn-sm" data-cmd="underline"><u>U</u></button>
+          <button type="button" class="btn btn-sm" data-block="H1">H1</button>
+          <button type="button" class="btn btn-sm" data-block="H2">H2</button>
+          <button type="button" class="btn btn-sm" data-block="P">Paragraph</button>
+          <button type="button" class="btn btn-sm" data-cmd="insertUnorderedList">Bullet List</button>
+          <button type="button" class="btn btn-sm" data-cmd="insertOrderedList">Numbered</button>
+          <button type="button" class="btn btn-sm" data-cmd="removeFormat">Clear Format</button>
+        </div>
+        <div id="richEditor" class="rich-editor" contenteditable="true" spellcheck="true">
+          <h1>Untitled Document</h1>
+          <p>Start typing here, or click "Open Any File" to import a Word (.docx), Markdown (.md), HTML, or plain text file.</p>
+        </div>
+      </section>
+
+      <!-- 2. SPREADSHEET EDITOR -->
+      <section class="panel hidden" id="view-sheet">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Spreadsheet &amp; Table Editor</h2>
+            <p class="panel-sub">Click any cell to edit. Add rows or columns and export to Excel, CSV, or JSON.</p>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn btn-sm" id="sheetAddRow">+ Row</button>
+            <button type="button" class="btn btn-sm" id="sheetAddCol">+ Column</button>
+            <button type="button" class="btn btn-sm" id="expSheetCsv">Export .csv</button>
+            <button type="button" class="btn btn-sm" id="expSheetJson">Export .json</button>
+            <button type="button" class="btn btn-sm btn-primary" id="expSheetXlsx">Export .xlsx</button>
+          </div>
+        </div>
+        <div class="sheet-tabs" id="sheetTabs"></div>
+        <div class="sheet-wrap">
+          <table class="sheet-table" id="sheetTable"></table>
+        </div>
+      </section>
+
+      <!-- 3. IMAGE STUDIO -->
+      <section class="panel hidden" id="view-image">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Image Studio &amp; Converter</h2>
+            <p class="panel-sub">Resize, rotate, flip, adjust filters, stamp watermarks, and convert format.</p>
+          </div>
+          <div class="toolbar">
+            <span class="mono" style="font-size: 0.8rem; color: var(--ink-2);" id="imgDimMeta">No image loaded</span>
+            <button type="button" class="btn btn-sm" id="imgResetBtn">Reset Edits</button>
+            <button type="button" class="btn btn-sm btn-primary" id="imgDownloadBtn" disabled>Export Image</button>
+          </div>
+        </div>
+        <div class="split-2">
+          <div style="display: flex; flex-direction: column; gap: 14px;">
+            <div class="row-2">
+              <div class="field"><label for="imgW">Width (px)</label><input id="imgW" type="number" class="input mono" min="1" max="8000" /></div>
+              <div class="field"><label for="imgH">Height (px)</label><input id="imgH" type="number" class="input mono" min="1" max="8000" /></div>
+            </div>
+            <div class="toolbar">
+              <button type="button" class="btn btn-sm" id="imgRotL">Rotate -90°</button>
+              <button type="button" class="btn btn-sm" id="imgRotR">Rotate +90°</button>
+              <button type="button" class="btn btn-sm" id="imgFlipH">Flip H</button>
+              <button type="button" class="btn btn-sm" id="imgFlipV">Flip V</button>
+            </div>
+            <div class="field"><label for="imgBright">Brightness <span class="mono" id="imgBrightVal">100%</span></label><input id="imgBright" type="range" class="range" min="30" max="200" value="100" /></div>
+            <div class="field"><label for="imgContrast">Contrast <span class="mono" id="imgContrastVal">100%</span></label><input id="imgContrast" type="range" class="range" min="30" max="200" value="100" /></div>
+            <div class="field"><label for="imgSat">Saturation <span class="mono" id="imgSatVal">100%</span></label><input id="imgSat" type="range" class="range" min="0" max="200" value="100" /></div>
+            <div class="field"><label for="imgWm">Text Watermark</label><input id="imgWm" class="input" placeholder="Optional watermark..." /></div>
+            <div class="row-2">
+              <div class="field">
+                <label for="imgOutFmt">Output Format</label>
+                <select id="imgOutFmt" class="select">
+                  <option value="image/png">PNG (.png)</option>
+                  <option value="image/jpeg">JPEG (.jpg)</option>
+                  <option value="image/webp">WebP (.webp)</option>
+                  <option value="application/pdf">PDF (.pdf)</option>
+                </select>
+              </div>
+              <div class="field"><label for="imgQual">Quality <span class="mono" id="imgQualVal">90%</span></label><input id="imgQual" type="range" class="range" min="20" max="100" value="90" /></div>
+            </div>
+          </div>
+          <div class="canvas-box">
+            <canvas id="imgCanvas"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. CODE & STRUCTURED DATA -->
+      <section class="panel hidden" id="view-code">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Code &amp; Structured Data Editor</h2>
+            <p class="panel-sub">Edit source code, JSON, XML, YAML, CSV, or config files with instant formatting and conversion.</p>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn btn-sm" id="codePrettyBtn">Format JSON</button>
+            <button type="button" class="btn btn-sm" id="codeMinifyBtn">Minify JSON</button>
+            <button type="button" class="btn btn-sm" id="codeJsonToCsvBtn">JSON → CSV</button>
+            <button type="button" class="btn btn-sm" id="codeB64EncBtn">To Base64</button>
+            <button type="button" class="btn btn-sm" id="codeB64DecBtn">From Base64</button>
+            <button type="button" class="btn btn-sm btn-primary" id="codeSaveBtn">Save File</button>
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field"><label for="codeFind">Find</label><input id="codeFind" class="input mono" placeholder="Search text..." /></div>
+          <div class="field">
+            <label for="codeReplace">Replace With</label>
+            <div style="display: flex; gap: 8px;">
+              <input id="codeReplace" class="input mono" placeholder="Replacement..." />
+              <button type="button" class="btn btn-sm" id="codeReplaceAllBtn">Replace All</button>
+            </div>
+          </div>
+        </div>
+        <textarea id="codeEditor" class="textarea" spellcheck="false" placeholder="Paste or open any text, JSON, XML, HTML, CSS, JS, Python, or SQL file..."></textarea>
+        <div style="display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
+          <span class="mono" style="font-size: 0.78rem; color: var(--muted);" id="codeStats">0 lines · 0 chars</span>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <label for="codeOutName" style="font-size: 0.8rem; color: var(--ink-2);">Filename</label>
+            <input id="codeOutName" class="input mono" style="width: 220px;" value="edited-file.txt" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. ARCHIVE MANAGER (.zip) -->
+      <section class="panel hidden" id="view-archive">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">ZIP Archive Inspector &amp; Builder</h2>
+            <p class="panel-sub">Browse archive contents, extract individual files, add new files, or create a ZIP bundle.</p>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn btn-sm" id="zipAddFilesBtn">+ Add Files to ZIP</button>
+            <button type="button" class="btn btn-sm btn-primary" id="zipDownloadBtn" disabled>Download .zip</button>
+          </div>
+        </div>
+        <div class="list-box" id="zipList">
+          <div class="list-row" style="justify-content: center; color: var(--muted);">
+            Open an existing .zip file or click "+ Add Files to ZIP" to create a new archive.
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. AUDIO & VIDEO STUDIO -->
+      <section class="panel hidden" id="view-media">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Audio &amp; Video Media Studio</h2>
+            <p class="panel-sub">Play media, capture full-resolution frames from video, or trim audio and export WAV.</p>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn btn-sm hidden" id="mediaSnapBtn">Capture Video Frame (.png)</button>
+            <button type="button" class="btn btn-sm btn-primary hidden" id="mediaTrimWavBtn">Export Trimmed .wav</button>
+          </div>
+        </div>
+        <div class="media-stage" id="mediaStage">
+          <p style="color: var(--muted); font-size: 0.88rem;">Open an MP3, WAV, OGG, MP4, or WebM file to preview and process it here.</p>
+        </div>
+        <div class="row-2 hidden" id="audioTrimControls">
+          <div class="field"><label for="trimStart">Trim Start (sec)</label><input id="trimStart" type="number" class="input mono" min="0" step="0.5" value="0" /></div>
+          <div class="field"><label for="trimEnd">Trim End (sec)</label><input id="trimEnd" type="number" class="input mono" min="0.5" step="0.5" value="10" /></div>
+        </div>
+      </section>
+
+      <!-- 7. UNIVERSAL BINARY & HEX EDITOR -->
+      <section class="panel hidden" id="view-hex">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Universal Binary &amp; Hex Inspector</h2>
+            <p class="panel-sub">Edit raw bytes of literally any file format, inspect magic headers, or export Base64.</p>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn btn-sm" id="hexPrevPage">← Prev 512B</button>
+            <span class="mono" style="font-size: 0.78rem; color: var(--ink-2);" id="hexRangeLabel">0x0000 – 0x01FF</span>
+            <button type="button" class="btn btn-sm" id="hexNextPage">Next 512B →</button>
+            <button type="button" class="btn btn-sm" id="hexCopyB64">Copy Base64</button>
+            <button type="button" class="btn btn-sm btn-primary" id="hexDownloadBtn" disabled>Save Patched Binary</button>
+          </div>
+        </div>
+        <div class="hex-grid" id="hexGrid">
+          <div style="color: var(--muted); padding: 18px; text-align: center;">Open any file to inspect and patch its bytes in hexadecimal.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      let currentMode = "hub";
+      let currentFile = null;     // { name, size, type, bytes: Uint8Array }
+      let workbookData = { sheets: [{ name: "Sheet1", rows: [["Item", "Category", "Value"], ["Sample A", "General", "100"], ["Sample B", "General", "250"]] }], activeIdx: 0 };
+      let imgObj = null;
+      let imgState = { rot: 0, flipH: 1, flipV: 1 };
+      let zipInstance = null;
+      let hexOffset = 0;
+      let hexEditedSet = new Set();
+      let mediaObjectUrl = null;
+      let mediaKind = null;
+
+      const anyFileInput = document.getElementById("anyFileInput");
+      const zipAddInput = document.getElementById("zipAddInput");
+      const fileRibbon = document.getElementById("fileRibbon");
+      const banner = document.getElementById("banner");
+      const bannerMsg = document.getElementById("bannerMsg");
+
+      // ---------------------------------------------------------------------
+      // Helpers
+      // ---------------------------------------------------------------------
+      function fmtBytes(n) {
+        if (!Number.isFinite(n) || n < 0) return "0 B";
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      function stripExt(name) {
+        return (name || "file").replace(/\.[^.]+$/, "");
+      }
+
+      function escXml(s) {
+        return String(s || "")
+          .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function escHtml(s) {
+        return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      function notify(msg, tone = "ok") {
+        bannerMsg.textContent = msg;
+        banner.className = `banner show ${tone}`;
+      }
+
+      function hideBanner() {
+        banner.className = "banner";
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1200);
+      }
+
+      async function computeSha256(bytes) {
+        if (!crypto?.subtle) return "unavailable";
+        const buf = await crypto.subtle.digest("SHA-256", bytes);
+        return Array.from(new Uint8Array(buf)).slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("") + "…";
+      }
+
+      function detectFileMode(file) {
+        const ext = (file.name.split(".").pop() || "").toLowerCase();
+        const mime = (file.type || "").toLowerCase();
+        if (["docx", "md", "markdown", "html", "htm", "rtf"].includes(ext)) return "doc";
+        if (["xlsx", "xls", "csv", "tsv", "ods"].includes(ext)) return "sheet";
+        if (mime.startsWith("image/") || ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "ico"].includes(ext)) return "image";
+        if (["zip", "jar", "epub"].includes(ext)) return "archive";
+        if (mime.startsWith("audio/") || mime.startsWith("video/") || ["mp3", "wav", "ogg", "m4a", "mp4", "webm", "mov"].includes(ext)) return "media";
+        if (["txt", "json", "xml", "yaml", "yml", "js", "ts", "jsx", "tsx", "py", "css", "scss", "sql", "sh", "env", "log", "ini", "toml", "c", "cpp", "java", "go", "rs"].includes(ext)) return "code";
+        return "hex";
+      }
+
+      function switchMode(mode) {
+        currentMode = mode;
+        ["hub", "doc", "sheet", "image", "code", "archive", "media", "hex"].forEach((m) => {
+          document.getElementById(`view-${m}`).classList.toggle("hidden", m !== mode);
+        });
+        document.querySelectorAll(".mode-btn[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+        document.querySelectorAll(".topnav button").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+        if (mode === "sheet") renderSheet();
+        if (mode === "hex" && currentFile) renderHexPage();
+      }
+
+      // ---------------------------------------------------------------------
+      // Universal File Loader
+      // ---------------------------------------------------------------------
+      async function openAnyFile(file) {
+        hideBanner();
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        currentFile = { name: file.name, size: file.size, type: file.type || "application/octet-stream", bytes };
+        hexOffset = 0;
+        hexEditedSet.clear();
+
+        document.getElementById("curFileName").textContent = file.name;
+        document.getElementById("curFileSize").textContent = fmtBytes(file.size);
+        document.getElementById("curFileType").textContent = file.type || `.${(file.name.split(".").pop() || "bin").toLowerCase()}`;
+        document.getElementById("curFileHash").textContent = "SHA-256: computing…";
+        fileRibbon.classList.remove("hidden");
+
+        const isPdf = file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
+        document.getElementById("pdfHandoffLink").classList.toggle("hidden", !isPdf);
+
+        computeSha256(bytes).then((h) => {
+          document.getElementById("curFileHash").textContent = `SHA-256: ${h}`;
+        });
+
+        const mode = detectFileMode(file);
+        try {
+          if (mode === "doc") await loadIntoDocEditor(file, bytes);
+          else if (mode === "sheet") await loadIntoSheetEditor(bytes);
+          else if (mode === "image") await loadIntoImageEditor(file);
+          else if (mode === "code") loadIntoCodeEditor(file, bytes);
+          else if (mode === "archive") await loadIntoArchive(bytes);
+          else if (mode === "media") loadIntoMedia(file);
+
+          renderHexPage();
+          switchMode(mode);
+          if (isPdf) {
+            notify("PDF opened in Binary/Hex inspector. For Word/PPT/Excel conversion, signing, or compression, click 'Open in PDF Toolkit'.", "ok");
+          } else {
+            notify(`Loaded ${file.name} (${fmtBytes(file.size)}) into ${mode.toUpperCase()} workspace.`, "ok");
+          }
+        } catch (err) {
+          notify(`Opened ${file.name} in Hex mode (${err.message || "fallback"}).`, "err");
+          renderHexPage();
+          switchMode("hex");
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // 1. Document Editor
+      // ---------------------------------------------------------------------
+      const richEditor = document.getElementById("richEditor");
+
+      function updateDocWordCount() {
+        const txt = (richEditor.innerText || "").trim();
+        const words = txt ? txt.split(/\s+/).length : 0;
+        document.getElementById("docWordCount").textContent = `${words.toLocaleString()} words`;
+      }
+
+      async function loadIntoDocEditor(file, bytes) {
+        const ext = (file.name.split(".").pop() || "").toLowerCase();
+        if (ext === "docx" && window.mammoth) {
+          const res = await mammoth.convertToHtml({ arrayBuffer: bytes.buffer.slice(0) });
+          richEditor.innerHTML = res.value || "<p></p>";
+        } else if (ext === "html" || ext === "htm") {
+          const raw = new TextDecoder().decode(bytes);
+          const parsed = new DOMParser().parseFromString(raw, "text/html");
+          parsed.querySelectorAll("script, iframe, object").forEach((n) => n.remove());
+          richEditor.innerHTML = parsed.body ? parsed.body.innerHTML : escHtml(raw);
+        } else {
+          const text = new TextDecoder().decode(bytes);
+          const paras = text.split(/\r?\n\r?\n/).map((block) => {
+            const trimmed = block.trim();
+            if (trimmed.startsWith("# ")) return `<h1>${escHtml(trimmed.slice(2))}</h1>`;
+            if (trimmed.startsWith("## ")) return `<h2>${escHtml(trimmed.slice(3))}</h2>`;
+            return `<p>${escHtml(trimmed).replace(/\r?\n/g, "<br/>")}</p>`;
+          });
+          richEditor.innerHTML = paras.join("") || "<p></p>";
+        }
+        updateDocWordCount();
+      }
+
+      function editorToMarkdown() {
+        const lines = [];
+        for (const node of richEditor.childNodes) {
+          const tag = (node.nodeName || "").toUpperCase();
+          const txt = (node.textContent || "").trim();
+          if (!txt) continue;
+          if (tag === "H1") lines.push(`# ${txt}\n`);
+          else if (tag === "H2") lines.push(`## ${txt}\n`);
+          else if (tag === "H3") lines.push(`### ${txt}\n`);
+          else if (tag === "UL") {
+            node.querySelectorAll("li").forEach((li) => lines.push(`- ${li.textContent.trim()}`));
+            lines.push("");
+          } else if (tag === "OL") {
+            node.querySelectorAll("li").forEach((li, i) => lines.push(`${i + 1}. ${li.textContent.trim()}`));
+            lines.push("");
+          } else {
+            lines.push(`${txt}\n`);
+          }
+        }
+        return lines.join("\n").trim();
+      }
+
+      async function exportEditorToDocx() {
+        const zip = new JSZip();
+        const paragraphs = [];
+        for (const node of richEditor.childNodes) {
+          const tag = (node.nodeName || "").toUpperCase();
+          const txt = (node.textContent || "").trim();
+          if (!txt) continue;
+          if (tag === "H1") {
+            paragraphs.push(`<w:p><w:r><w:rPr><w:b/><w:sz w:val="36"/></w:rPr><w:t>${escXml(txt)}</w:t></w:r></w:p>`);
+          } else if (tag === "H2") {
+            paragraphs.push(`<w:p><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>${escXml(txt)}</w:t></w:r></w:p>`);
+          } else if (tag === "UL" || tag === "OL") {
+            node.querySelectorAll("li").forEach((li, idx) => {
+              const prefix = tag === "OL" ? `${idx + 1}. ` : "• ";
+              paragraphs.push(`<w:p><w:r><w:t xml:space="preserve">${escXml(prefix + li.textContent.trim())}</w:t></w:r></w:p>`);
+            });
+          } else {
+            paragraphs.push(`<w:p><w:r><w:t xml:space="preserve">${escXml(txt)}</w:t></w:r></w:p>`);
+          }
+        }
+        if (!paragraphs.length) paragraphs.push("<w:p><w:r><w:t></w:t></w:r></w:p>");
+
+        zip.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+        zip.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+        zip.file("word/document.xml", `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.join("")}</w:body></w:document>`);
+
+        const blob = await zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+        downloadBlob(blob, `${stripExt(currentFile?.name || "document")}.docx`);
+        notify("Exported Word (.docx) document.");
+      }
+
+      async function exportEditorToPdf() {
+        const doc = await PDFLib.PDFDocument.create();
+        const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+        const lines = (richEditor.innerText || "").split(/\r?\n/);
+        let page = doc.addPage([612, 792]);
+        let y = 740;
+        for (const rawLine of lines) {
+          const words = rawLine.split(" ");
+          let line = "";
+          for (const w of words) {
+            const candidate = line ? `${line} ${w}` : w;
+            if (font.widthOfTextAtSize(candidate, 11) > 504) {
+              page.drawText(line, { x: 54, y, size: 11, font });
+              y -= 16;
+              if (y < 54) { page = doc.addPage([612, 792]); y = 740; }
+              line = w;
+            } else {
+              line = candidate;
+            }
+          }
+          page.drawText(line, { x: 54, y, size: 11, font });
+          y -= 16;
+          if (y < 54) { page = doc.addPage([612, 792]); y = 740; }
+        }
+        const out = await doc.save();
+        downloadBlob(new Blob([out], { type: "application/pdf" }), `${stripExt(currentFile?.name || "document")}.pdf`);
+        notify("Exported PDF document.");
+      }
+
+      // ---------------------------------------------------------------------
+      // 2. Spreadsheet Editor (SheetJS)
+      // ---------------------------------------------------------------------
+      async function loadIntoSheetEditor(bytes) {
+        const wb = XLSX.read(bytes, { type: "array" });
+        workbookData.sheets = wb.SheetNames.map((name) => {
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" });
+          return { name, rows: rows.length ? rows : [[""]] };
+        });
+        workbookData.activeIdx = 0;
+        renderSheet();
+      }
+
+      function renderSheet() {
+        const tabsEl = document.getElementById("sheetTabs");
+        tabsEl.innerHTML = workbookData.sheets
+          .map((s, idx) => `<button type="button" class="btn btn-sm ${idx === workbookData.activeIdx ? "btn-primary" : ""}" data-sheet-idx="${idx}">${escHtml(s.name)}</button>`)
+          .join("");
+        tabsEl.querySelectorAll("[data-sheet-idx]").forEach((b) =>
+          b.addEventListener("click", () => {
+            workbookData.activeIdx = Number(b.dataset.sheetIdx);
+            renderSheet();
+          })
+        );
+
+        const sheet = workbookData.sheets[workbookData.activeIdx];
+        const maxCols = Math.max(1, sheet.rows.reduce((m, r) => Math.max(m, r.length), 1));
+        const colLetters = (i) => {
+          let s = "";
+          let n = i;
+          while (n >= 0) { s = String.fromCharCode((n % 26) + 65) + s; n = Math.floor(n / 26) - 1; }
+          return s;
+        };
+
+        const headHtml = `<tr><th style="width:44px">#</th>${Array.from({ length: maxCols }, (_, c) => `<th>${colLetters(c)}</th>`).join("")}</tr>`;
+        const bodyHtml = sheet.rows
+          .map((row, rIdx) => {
+            const cells = Array.from({ length: maxCols }, (_, cIdx) => {
+              const val = row[cIdx] ?? "";
+              return `<td><input data-r="${rIdx}" data-c="${cIdx}" value="${escHtml(val)}" /></td>`;
+            }).join("");
+            return `<tr><th style="position:static">${rIdx + 1}</th>${cells}</tr>`;
+          })
+          .join("");
+
+        const table = document.getElementById("sheetTable");
+        table.innerHTML = `<thead>${headHtml}</thead><tbody>${bodyHtml}</tbody>`;
+        table.querySelectorAll("input").forEach((inp) => {
+          inp.addEventListener("input", () => {
+            const r = Number(inp.dataset.r);
+            const c = Number(inp.dataset.c);
+            while (sheet.rows[r].length <= c) sheet.rows[r].push("");
+            sheet.rows[r][c] = inp.value;
+          });
+        });
+      }
+
+      // ---------------------------------------------------------------------
+      // 3. Image Studio
+      // ---------------------------------------------------------------------
+      async function loadIntoImageEditor(file) {
+        const url = URL.createObjectURL(file);
+        const im = new Image();
+        im.src = url;
+        await im.decode();
+        imgObj = im;
+        imgState = { rot: 0, flipH: 1, flipV: 1 };
+        document.getElementById("imgW").value = im.naturalWidth;
+        document.getElementById("imgH").value = im.naturalHeight;
+        document.getElementById("imgBright").value = 100;
+        document.getElementById("imgContrast").value = 100;
+        document.getElementById("imgSat").value = 100;
+        document.getElementById("imgWm").value = "";
+        document.getElementById("imgDownloadBtn").disabled = false;
+        renderImageCanvas();
+      }
+
+      function renderImageCanvas() {
+        if (!imgObj) return;
+        const canvas = document.getElementById("imgCanvas");
+        const ctx = canvas.getContext("2d");
+        const w = Math.max(1, parseInt(document.getElementById("imgW").value || imgObj.naturalWidth, 10));
+        const h = Math.max(1, parseInt(document.getElementById("imgH").value || imgObj.naturalHeight, 10));
+        const swapped = imgState.rot % 180 !== 0;
+        canvas.width = swapped ? h : w;
+        canvas.height = swapped ? w : h;
+
+        const br = document.getElementById("imgBright").value;
+        const ct = document.getElementById("imgContrast").value;
+        const st = document.getElementById("imgSat").value;
+        document.getElementById("imgBrightVal").textContent = `${br}%`;
+        document.getElementById("imgContrastVal").textContent = `${ct}%`;
+        document.getElementById("imgSatVal").textContent = `${st}%`;
+        document.getElementById("imgDimMeta").textContent = `${canvas.width} × ${canvas.height} px`;
+
+        ctx.save();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.filter = `brightness(${br}%) contrast(${ct}%) saturate(${st}%)`;
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((imgState.rot * Math.PI) / 180);
+        ctx.scale(imgState.flipH, imgState.flipV);
+        ctx.drawImage(imgObj, -w / 2, -h / 2, w, h);
+        ctx.restore();
+
+        const wm = document.getElementById("imgWm").value.trim();
+        if (wm) {
+          ctx.save();
+          const fontSize = Math.max(16, Math.round(canvas.width * 0.045));
+          ctx.font = `700 ${fontSize}px sans-serif`;
+          ctx.fillStyle = "rgba(255,255,255,0.68)";
+          ctx.strokeStyle = "rgba(0,0,0,0.45)";
+          ctx.lineWidth = Math.max(2, fontSize / 14);
+          ctx.textAlign = "right";
+          ctx.strokeText(wm, canvas.width - 20, canvas.height - 20);
+          ctx.fillText(wm, canvas.width - 20, canvas.height - 20);
+          ctx.restore();
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // 4. Code & Data Editor
+      // ---------------------------------------------------------------------
+      const codeEditor = document.getElementById("codeEditor");
+
+      function updateCodeStats() {
+        const val = codeEditor.value;
+        const lines = val ? val.split(/\r?\n/).length : 0;
+        document.getElementById("codeStats").textContent = `${lines.toLocaleString()} lines · ${val.length.toLocaleString()} chars`;
+      }
+
+      function loadIntoCodeEditor(file, bytes) {
+        codeEditor.value = new TextDecoder().decode(bytes);
+        document.getElementById("codeOutName").value = file.name;
+        updateCodeStats();
+      }
+
+      // ---------------------------------------------------------------------
+      // 5. ZIP Archive Manager
+      // ---------------------------------------------------------------------
+      async function loadIntoArchive(bytes) {
+        zipInstance = await JSZip.loadAsync(bytes);
+        renderZipList();
+      }
+
+      function renderZipList() {
+        const box = document.getElementById("zipList");
+        if (!zipInstance) return;
+        const entries = Object.values(zipInstance.files).filter((f) => !f.dir);
+        document.getElementById("zipDownloadBtn").disabled = entries.length === 0;
+        if (!entries.length) {
+          box.innerHTML = '<div class="list-row" style="justify-content:center;color:var(--muted);">Archive is empty. Add files above.</div>';
+          return;
+        }
+        box.innerHTML = entries
+          .map(
+            (f) => `
+          <div class="list-row">
+            <span class="mono" style="overflow:hidden;text-overflow:ellipsis;">${escHtml(f.name)}</span>
+            <div class="toolbar">
+              <button type="button" class="btn btn-sm" data-z-get="${escHtml(f.name)}">Extract</button>
+              <button type="button" class="btn btn-sm btn-danger" data-z-del="${escHtml(f.name)}">Remove</button>
+            </div>
+          </div>
+        `
+          )
+          .join("");
+        box.querySelectorAll("[data-z-get]").forEach((b) =>
+          b.addEventListener("click", async () => {
+            const name = b.dataset.zGet;
+            const blob = await zipInstance.file(name).async("blob");
+            downloadBlob(blob, name.split("/").pop());
+          })
+        );
+        box.querySelectorAll("[data-z-del]").forEach((b) =>
+          b.addEventListener("click", () => {
+            zipInstance.remove(b.dataset.zDel);
+            renderZipList();
+          })
+        );
+      }
+
+      // ---------------------------------------------------------------------
+      // 6. Audio & Video Studio
+      // ---------------------------------------------------------------------
+      function loadIntoMedia(file) {
+        if (mediaObjectUrl) URL.revokeObjectURL(mediaObjectUrl);
+        mediaObjectUrl = URL.createObjectURL(file);
+        const isVideo = (file.type || "").startsWith("video/") || /\.(mp4|webm|mov)$/i.test(file.name);
+        mediaKind = isVideo ? "video" : "audio";
+        const stage = document.getElementById("mediaStage");
+        stage.innerHTML = isVideo
+          ? `<video id="mediaPlayer" controls src="${mediaObjectUrl}"></video>`
+          : `<audio id="mediaPlayer" controls src="${mediaObjectUrl}"></audio>`;
+        document.getElementById("mediaSnapBtn").classList.toggle("hidden", !isVideo);
+        document.getElementById("mediaTrimWavBtn").classList.toggle("hidden", isVideo);
+        document.getElementById("audioTrimControls").classList.toggle("hidden", isVideo);
+        const player = document.getElementById("mediaPlayer");
+        player.addEventListener("loadedmetadata", () => {
+          if (!isVideo && Number.isFinite(player.duration)) {
+            document.getElementById("trimEnd").value = Math.min(30, player.duration).toFixed(1);
+          }
+        });
+      }
+
+      function encodeWav(audioBuffer) {
+        const numCh = audioBuffer.numberOfChannels;
+        const rate = audioBuffer.sampleRate;
+        const len = audioBuffer.length;
+        const buf = new ArrayBuffer(44 + len * numCh * 2);
+        const view = new DataView(buf);
+        const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+        writeStr(0, "RIFF");
+        view.setUint32(4, 36 + len * numCh * 2, true);
+        writeStr(8, "WAVE");
+        writeStr(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, numCh, true);
+        view.setUint32(24, rate, true);
+        view.setUint32(28, rate * numCh * 2, true);
+        view.setUint16(32, numCh * 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, "data");
+        view.setUint32(40, len * numCh * 2, true);
+        let offset = 44;
+        for (let i = 0; i < len; i++) {
+          for (let ch = 0; ch < numCh; ch++) {
+            const s = Math.max(-1, Math.min(1, audioBuffer.getChannelData(ch)[i]));
+            view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+            offset += 2;
+          }
+        }
+        return new Blob([buf], { type: "audio/wav" });
+      }
+
+      // ---------------------------------------------------------------------
+      // 7. Binary & Hex Inspector
+      // ---------------------------------------------------------------------
+      function renderHexPage() {
+        const grid = document.getElementById("hexGrid");
+        if (!currentFile) return;
+        const bytes = currentFile.bytes;
+        const pageSize = 512;
+        const end = Math.min(bytes.length, hexOffset + pageSize);
+        document.getElementById("hexRangeLabel").textContent = `0x${hexOffset.toString(16).padStart(4, "0")} – 0x${Math.max(hexOffset, end - 1).toString(16).padStart(4, "0")} of ${fmtBytes(bytes.length)}`;
+        document.getElementById("hexDownloadBtn").disabled = false;
+
+        let html = "";
+        for (let row = hexOffset; row < end; row += 16) {
+          let byteInputs = "";
+          let ascii = "";
+          for (let c = 0; c < 16; c++) {
+            const idx = row + c;
+            if (idx < end) {
+              const b = bytes[idx];
+              const hex = b.toString(16).padStart(2, "0").toUpperCase();
+              const cls = hexEditedSet.has(idx) ? "hex-byte edited" : "hex-byte";
+              byteInputs += `<input class="${cls}" maxlength="2" data-bidx="${idx}" value="${hex}" />`;
+              ascii += b >= 32 && b <= 126 ? escHtml(String.fromCharCode(b)) : ".";
+            } else {
+              byteInputs += '<span style="width:24px;display:inline-block"></span>';
+              ascii += " ";
+            }
+          }
+          html += `<div class="hex-line"><span class="hex-offset">${row.toString(16).padStart(8, "0").toUpperCase()}</span><div class="hex-bytes">${byteInputs}</div><span class="hex-ascii">${ascii}</span></div>`;
+        }
+        grid.innerHTML = html;
+        grid.querySelectorAll("input[data-bidx]").forEach((inp) => {
+          inp.addEventListener("change", () => {
+            const idx = Number(inp.dataset.bidx);
+            const parsed = parseInt(inp.value, 16);
+            if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 255) {
+              currentFile.bytes[idx] = parsed;
+              hexEditedSet.add(idx);
+              renderHexPage();
+            } else {
+              inp.value = currentFile.bytes[idx].toString(16).padStart(2, "0").toUpperCase();
+            }
+          });
+        });
+      }
+
+      // ---------------------------------------------------------------------
+      // Event Wiring
+      // ---------------------------------------------------------------------
+      document.querySelectorAll("[data-mode]").forEach((el) => {
+        el.addEventListener("click", () => switchMode(el.dataset.mode));
+      });
+
+      const triggerOpen = () => { anyFileInput.value = ""; anyFileInput.click(); };
+      document.getElementById("topOpenBtn").addEventListener("click", triggerOpen);
+      document.getElementById("changeFileBtn").addEventListener("click", triggerOpen);
+      document.getElementById("hubUploadBtn").addEventListener("click", (e) => { e.stopPropagation(); triggerOpen(); });
+      document.getElementById("newBlankDocBtn").addEventListener("click", (e) => { e.stopPropagation(); switchMode("doc"); });
+      document.getElementById("newBlankSheetBtn").addEventListener("click", (e) => { e.stopPropagation(); switchMode("sheet"); });
+
+      document.getElementById("closeFileBtn").addEventListener("click", () => {
+        currentFile = null;
+        fileRibbon.classList.add("hidden");
+        hideBanner();
+        switchMode("hub");
+      });
+      document.getElementById("bannerClose").addEventListener("click", hideBanner);
+
+      const drop = document.getElementById("universalDrop");
+      drop.addEventListener("click", triggerOpen);
+      drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("drag"); });
+      drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+      drop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        drop.classList.remove("drag");
+        if (e.dataTransfer?.files?.[0]) openAnyFile(e.dataTransfer.files[0]);
+      });
+      anyFileInput.addEventListener("change", () => {
+        if (anyFileInput.files?.[0]) openAnyFile(anyFileInput.files[0]);
+      });
+
+      // Document Editor events
+      richEditor.addEventListener("input", updateDocWordCount);
+      document.querySelectorAll("[data-cmd]").forEach((b) =>
+        b.addEventListener("click", () => { document.execCommand(b.dataset.cmd, false); richEditor.focus(); })
+      );
+      document.querySelectorAll("[data-block]").forEach((b) =>
+        b.addEventListener("click", () => { document.execCommand("formatBlock", false, b.dataset.block); richEditor.focus(); })
+      );
+      document.getElementById("expDocHtml").addEventListener("click", () => {
+        const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escHtml(stripExt(currentFile?.name || "document"))}</title></head><body>${richEditor.innerHTML}</body></html>`;
+        downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `${stripExt(currentFile?.name || "document")}.html`);
+      });
+      document.getElementById("expDocMd").addEventListener("click", () => {
+        downloadBlob(new Blob([editorToMarkdown()], { type: "text/markdown;charset=utf-8" }), `${stripExt(currentFile?.name || "document")}.md`);
+      });
+      document.getElementById("expDocTxt").addEventListener("click", () => {
+        downloadBlob(new Blob([richEditor.innerText], { type: "text/plain;charset=utf-8" }), `${stripExt(currentFile?.name || "document")}.txt`);
+      });
+      document.getElementById("expDocPdf").addEventListener("click", exportEditorToPdf);
+      document.getElementById("expDocDocx").addEventListener("click", exportEditorToDocx);
+
+      // Spreadsheet events
+      document.getElementById("sheetAddRow").addEventListener("click", () => {
+        const s = workbookData.sheets[workbookData.activeIdx];
+        const cols = Math.max(1, s.rows[0]?.length || 3);
+        s.rows.push(Array(cols).fill(""));
+        renderSheet();
+      });
+      document.getElementById("sheetAddCol").addEventListener("click", () => {
+        const s = workbookData.sheets[workbookData.activeIdx];
+        s.rows.forEach((r) => r.push(""));
+        renderSheet();
+      });
+      document.getElementById("expSheetXlsx").addEventListener("click", () => {
+        const wb = XLSX.utils.book_new();
+        workbookData.sheets.forEach((s) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s.rows), s.name));
+        const arr = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+        downloadBlob(new Blob([arr], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${stripExt(currentFile?.name || "spreadsheet")}.xlsx`);
+        notify("Exported Excel (.xlsx) workbook.");
+      });
+      document.getElementById("expSheetCsv").addEventListener("click", () => {
+        const s = workbookData.sheets[workbookData.activeIdx];
+        const csv = s.rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+        downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${stripExt(currentFile?.name || "spreadsheet")}.csv`);
+      });
+      document.getElementById("expSheetJson").addEventListener("click", () => {
+        const s = workbookData.sheets[workbookData.activeIdx];
+        const [hdr, ...body] = s.rows;
+        const objs = body.map((row) => Object.fromEntries((hdr || []).map((k, i) => [k || `col_${i + 1}`, row[i] ?? ""])));
+        downloadBlob(new Blob([JSON.stringify(objs, null, 2)], { type: "application/json" }), `${stripExt(currentFile?.name || "spreadsheet")}.json`);
+      });
+
+      // Image Studio events
+      ["imgW", "imgH", "imgBright", "imgContrast", "imgSat", "imgWm"].forEach((id) =>
+        document.getElementById(id).addEventListener("input", renderImageCanvas)
+      );
+      document.getElementById("imgQual").addEventListener("input", (e) => {
+        document.getElementById("imgQualVal").textContent = `${e.target.value}%`;
+      });
+      document.getElementById("imgRotL").addEventListener("click", () => { imgState.rot = (imgState.rot + 270) % 360; renderImageCanvas(); });
+      document.getElementById("imgRotR").addEventListener("click", () => { imgState.rot = (imgState.rot + 90) % 360; renderImageCanvas(); });
+      document.getElementById("imgFlipH").addEventListener("click", () => { imgState.flipH *= -1; renderImageCanvas(); });
+      document.getElementById("imgFlipV").addEventListener("click", () => { imgState.flipV *= -1; renderImageCanvas(); });
+      document.getElementById("imgResetBtn").addEventListener("click", () => {
+        if (!imgObj) return;
+        imgState = { rot: 0, flipH: 1, flipV: 1 };
+        document.getElementById("imgW").value = imgObj.naturalWidth;
+        document.getElementById("imgH").value = imgObj.naturalHeight;
+        document.getElementById("imgBright").value = 100;
+        document.getElementById("imgContrast").value = 100;
+        document.getElementById("imgSat").value = 100;
+        document.getElementById("imgWm").value = "";
+        renderImageCanvas();
+      });
+      document.getElementById("imgDownloadBtn").addEventListener("click", async () => {
+        const canvas = document.getElementById("imgCanvas");
+        const fmt = document.getElementById("imgOutFmt").value;
+        const q = parseInt(document.getElementById("imgQual").value || "90", 10) / 100;
+        const base = stripExt(currentFile?.name || "image");
+        if (fmt === "application/pdf") {
+          const doc = await PDFLib.PDFDocument.create();
+          const pngUrl = canvas.toDataURL("image/png");
+          const bin = atob(pngUrl.split(",")[1]);
+          const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+          const emb = await doc.embedPng(bytes);
+          const page = doc.addPage([emb.width, emb.height]);
+          page.drawImage(emb, { x: 0, y: 0, width: emb.width, height: emb.height });
+          downloadBlob(new Blob([await doc.save()], { type: "application/pdf" }), `${base}.pdf`);
+          return;
+        }
+        const ext = fmt === "image/jpeg" ? "jpg" : fmt === "image/webp" ? "webp" : "png";
+        const blob = await new Promise((res) => canvas.toBlob(res, fmt, q));
+        downloadBlob(blob, `${base}-edited.${ext}`);
+        notify(`Exported ${base}-edited.${ext}.`);
+      });
+
+      // Code & Data events
+      codeEditor.addEventListener("input", updateCodeStats);
+      document.getElementById("codePrettyBtn").addEventListener("click", () => {
+        try {
+          codeEditor.value = JSON.stringify(JSON.parse(codeEditor.value), null, 2);
+          updateCodeStats();
+          notify("Formatted JSON.");
+        } catch (e) { notify(`Invalid JSON: ${e.message}`, "err"); }
+      });
+      document.getElementById("codeMinifyBtn").addEventListener("click", () => {
+        try {
+          codeEditor.value = JSON.stringify(JSON.parse(codeEditor.value));
+          updateCodeStats();
+          notify("Minified JSON.");
+        } catch (e) { notify(`Invalid JSON: ${e.message}`, "err"); }
+      });
+      document.getElementById("codeJsonToCsvBtn").addEventListener("click", () => {
+        try {
+          const parsed = JSON.parse(codeEditor.value);
+          const arr = Array.isArray(parsed) ? parsed : [parsed];
+          const ws = XLSX.utils.json_to_sheet(arr);
+          codeEditor.value = XLSX.utils.sheet_to_csv(ws);
+          document.getElementById("codeOutName").value = `${stripExt(document.getElementById("codeOutName").value)}.csv`;
+          updateCodeStats();
+          notify("Converted JSON to CSV.");
+        } catch (e) { notify(`JSON to CSV error: ${e.message}`, "err"); }
+      });
+      document.getElementById("codeB64EncBtn").addEventListener("click", () => {
+        codeEditor.value = btoa(unescape(encodeURIComponent(codeEditor.value)));
+        updateCodeStats();
+      });
+      document.getElementById("codeB64DecBtn").addEventListener("click", () => {
+        try {
+          codeEditor.value = decodeURIComponent(escape(atob(codeEditor.value.trim())));
+          updateCodeStats();
+        } catch (e) { notify(`Invalid Base64: ${e.message}`, "err"); }
+      });
+      document.getElementById("codeReplaceAllBtn").addEventListener("click", () => {
+        const find = document.getElementById("codeFind").value;
+        if (!find) return;
+        const rep = document.getElementById("codeReplace").value;
+        codeEditor.value = codeEditor.value.split(find).join(rep);
+        updateCodeStats();
+      });
+      document.getElementById("codeSaveBtn").addEventListener("click", () => {
+        const fname = document.getElementById("codeOutName").value.trim() || "edited.txt";
+        downloadBlob(new Blob([codeEditor.value], { type: "text/plain;charset=utf-8" }), fname);
+        notify(`Downloaded ${fname}.`);
+      });
+
+      // Archive events
+      document.getElementById("zipAddFilesBtn").addEventListener("click", () => { zipAddInput.value = ""; zipAddInput.click(); });
+      zipAddInput.addEventListener("change", async () => {
+        if (!zipInstance) zipInstance = new JSZip();
+        for (const f of Array.from(zipAddInput.files || [])) {
+          zipInstance.file(f.name, await f.arrayBuffer());
+        }
+        renderZipList();
+        notify("Added files to ZIP archive.");
+      });
+      document.getElementById("zipDownloadBtn").addEventListener("click", async () => {
+        if (!zipInstance) return;
+        const blob = await zipInstance.generateAsync({ type: "blob" });
+        downloadBlob(blob, `${stripExt(currentFile?.name || "archive")}.zip`);
+        notify("Downloaded ZIP archive.");
+      });
+
+      // Media events
+      document.getElementById("mediaSnapBtn").addEventListener("click", () => {
+        const v = document.getElementById("mediaPlayer");
+        if (!v || !v.videoWidth) return;
+        const c = document.createElement("canvas");
+        c.width = v.videoWidth;
+        c.height = v.videoHeight;
+        c.getContext("2d").drawImage(v, 0, 0);
+        c.toBlob((blob) => downloadBlob(blob, `${stripExt(currentFile?.name || "video")}-frame.png`), "image/png");
+        notify("Captured full-resolution video frame.");
+      });
+      document.getElementById("mediaTrimWavBtn").addEventListener("click", async () => {
+        if (!currentFile) return;
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const decoded = await ctx.decodeAudioData(currentFile.bytes.buffer.slice(0));
+          const startS = Math.max(0, parseFloat(document.getElementById("trimStart").value || "0"));
+          const endS = Math.min(decoded.duration, parseFloat(document.getElementById("trimEnd").value || decoded.duration));
+          if (endS <= startS) throw new Error("End time must be greater than start time.");
+          const startSample = Math.floor(startS * decoded.sampleRate);
+          const length = Math.max(1, Math.floor((endS - startS) * decoded.sampleRate));
+          const trimmed = ctx.createBuffer(decoded.numberOfChannels, length, decoded.sampleRate);
+          for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+            trimmed.copyToChannel(decoded.getChannelData(ch).subarray(startSample, startSample + length), ch);
+          }
+          downloadBlob(encodeWav(trimmed), `${stripExt(currentFile.name)}-trimmed.wav`);
+          ctx.close();
+          notify(`Exported trimmed WAV (${(endS - startS).toFixed(1)}s).`);
+        } catch (err) {
+          notify(`Audio trim failed: ${err.message}`, "err");
+        }
+      });
+
+      // Hex events
+      document.getElementById("hexPrevPage").addEventListener("click", () => { hexOffset = Math.max(0, hexOffset - 512); renderHexPage(); });
+      document.getElementById("hexNextPage").addEventListener("click", () => {
+        if (currentFile && hexOffset + 512 < currentFile.bytes.length) { hexOffset += 512; renderHexPage(); }
+      });
+      document.getElementById("hexCopyB64").addEventListener("click", async () => {
+        if (!currentFile) return;
+        if (currentFile.bytes.length > 2 * 1024 * 1024) {
+          notify("Base64 clipboard copy is limited to files under 2 MB.", "err");
+          return;
+        }
+        let bin = "";
+        for (let i = 0; i < currentFile.bytes.length; i++) bin += String.fromCharCode(currentFile.bytes[i]);
+        await navigator.clipboard.writeText(btoa(bin));
+        notify("Copied file Base64 to clipboard.");
+      });
+      document.getElementById("hexDownloadBtn").addEventListener("click", () => {
+        if (!currentFile) return;
+        downloadBlob(new Blob([currentFile.bytes], { type: currentFile.type }), `patched-${currentFile.name}`);
+        notify(`Saved patched-${currentFile.name}.`);
+      });
+
+      updateDocWordCount();
+    })();
+  </script>
+</body>
+</html>
